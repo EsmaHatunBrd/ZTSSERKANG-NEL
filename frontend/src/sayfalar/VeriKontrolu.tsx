@@ -9,6 +9,7 @@ import { KONTROL_SEKMELERI, SayfaSekmeleri } from "@/bilesenler/SayfaSekmeleri";
 import { useSenaryo } from "@/bilesenler/SenaryoSecici";
 import { Button } from "@/bilesenler/ui/button";
 import { cn } from "@/lib/utils";
+import { useGeldigiDurumu } from "@/yardimcilar/gezinti";
 
 const DURUM = {
   hata: { etiket: "Hata", simge: CircleAlert, sinif: "bg-destructive/10 text-destructive" },
@@ -26,6 +27,7 @@ export function senaryoluYol(yol: string, senaryoId: number | null): string {
 
 function Kontrol({ k, senaryoId }: { k: TutarlilikKontrolu; senaryoId: number | null }) {
   const [acik, setAcik] = useState(k.durum === "hata");
+  const durum = useGeldigiDurumu("Veri Kontrolü");
   const d = DURUM[k.durum];
   const Simge = d.simge;
   const listeId = `kontrol-${k.kod}`;
@@ -51,6 +53,7 @@ function Kontrol({ k, senaryoId }: { k: TutarlilikKontrolu; senaryoId: number | 
           <div className="flex shrink-0 items-center gap-2 self-center">
             <Link
               to={senaryoluYol(k.cozum.yol, senaryoId)}
+              state={durum}
               className="inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
             >
               {k.cozum.etiket}
@@ -67,7 +70,7 @@ function Kontrol({ k, senaryoId }: { k: TutarlilikKontrolu; senaryoId: number | 
         <ul id={listeId} className="flex max-h-80 flex-col overflow-y-auto border-t px-4 py-2 text-sm">
           {k.ogeler.map((o, i) => (
             <li key={`${o.etiket}-${i}`} className="flex flex-wrap items-baseline gap-x-2 border-b py-1.5 last:border-0">
-              <Link to={senaryoluYol(o.yol, senaryoId)} className="font-medium underline-offset-4 hover:underline">
+              <Link to={senaryoluYol(o.yol, senaryoId)} state={durum} className="font-medium underline-offset-4 hover:underline">
                 {o.etiket}
               </Link>
               <span className="text-muted-foreground">{o.aciklama}</span>

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { YonetimOzeti } from "@/api/tipler";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/bilesenler/ui/table";
 import { cn } from "@/lib/utils";
+import { useGeldigiDurumu } from "@/yardimcilar/gezinti";
 import { paraBicimle, yuzdeBicimle } from "@/yardimcilar/para";
 import { goster } from "@/yardimcilar/tarih";
 import { teklifDurumAdi } from "@/yardimcilar/teklif";
@@ -35,11 +36,13 @@ function OzetTablosu<T>({
   bos: string;
 }) {
   const gezin = useNavigate();
+  // Ürün ekranında "Geri: Yönetim Özeti" görünsün diye kaynak sayfa router state ile taşınır.
+  const durum = useGeldigiDurumu("Yönetim Özeti");
   if (satirlar.length === 0) return <p className="text-sm text-muted-foreground">{bos}</p>;
   const tusa = (e: KeyboardEvent<HTMLTableRowElement>, r: T) => {
     if (hedef && e.key === "Enter" && e.target === e.currentTarget) {
       e.preventDefault();
-      gezin(hedef(r));
+      gezin(hedef(r), { state: durum });
     }
   };
   return (
@@ -64,7 +67,7 @@ function OzetTablosu<T>({
                 hedef
                   ? (e) => {
                       if ((e.target as HTMLElement).closest("a, button")) return;
-                      gezin(hedef(r));
+                      gezin(hedef(r), { state: durum });
                     }
                   : undefined
               }
@@ -76,7 +79,7 @@ function OzetTablosu<T>({
               {sutunlar.map((s, i) => (
                 <TableCell key={s.baslik} className={cn(s.sag && "text-right tabular-nums whitespace-nowrap")}>
                   {i === 0 && hedef ? (
-                    <Link to={hedef(r)} className="underline-offset-4 hover:underline" tabIndex={-1}>
+                    <Link to={hedef(r)} state={durum} className="underline-offset-4 hover:underline" tabIndex={-1}>
                       {s.hucre(r)}
                     </Link>
                   ) : (

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
 import { useZamEtkisi } from "@/api/sorgular/analiz";
@@ -12,19 +13,45 @@ import { Input } from "@/bilesenler/ui/input";
 import { cn } from "@/lib/utils";
 import { AnalizSonucu } from "@/sayfalar/analiz/AnalizSonucu";
 import { D, paraBicimle, yuzdeBicimle } from "@/yardimcilar/para";
+import { yuzdeKutusu, yuzdeParami } from "@/yardimcilar/gezinti";
 import { sayiApi } from "@/yardimcilar/sayi";
 
 /**
  * Zam etkisi: bir malzeme seçilir ve yüzde zam yazılır; o malzemeyi kullanan ürünlerin maliyeti kaydetmeden yeniden hesaplanır.
  * Satın almanın zam görüşmesinde "bu zam bize ürün başına ne kadara mal olur" sorusunu cevaplar.
+ * Hesaplanan malzeme ve zam adreste durur (`?malzeme=150.001&zam=10`): geri dönünce malzeme (adı sorgudan) ve oran dolu, sonuç hesaplanmış gelir.
  */
 export default function ZamEtkisi() {
   const { senaryoId } = useSenaryo();
+  const [params, setParams] = useSearchParams();
+  const adresKod = params.get("malzeme") || null;
+  const adresZam = params.get("zam");
   const [arama, setArama] = useState("");
   const [gecikmeli, setGecikmeli] = useState("");
   const [secili, setSecili] = useState<Malzeme | null>(null);
-  const [oranMetni, setOranMetni] = useState("10");
-  const [uygulanan, setUygulanan] = useState<{ kod: string; oran: string } | null>(null);
+  const [oranMetni, setOranMetni] = useState(() => (adresZam === null ? "10" : yuzdeKutusu(adresZam)));
+  // Adresteki zam dışarıdan değişirse (geri dönüş) kutu adrese uyar.
+  const [sonZam, setSonZam] = useState(adresZam);
+  if (sonZam !== adresZam) {
+    setSonZam(adresZam);
+    if (adresZam !== null) setOranMetni(yuzdeKutusu(adresZam));
+  }
+  // Adresteki malzeme kartı kodla aranır (tam eşleşen): adı ve fiyatı seçili kutusuna gelsin. Her kod için bir kez doldurulur.
+  const [doldurulan, setDoldurulan] = useState<string | null>(null);
+  const adresAramasi = useMalzemeler(adresKod && doldurulan !== adresKod ? senaryoId : null, { arama: adresKod ?? "", boyut: 50 });
+  const adresMalzemesi = adresKod
+    ? adresAramasi.data?.kayitlar.find((x) => x.kod.toLocaleLowerCase("tr") === adresKod.toLocaleLowerCase("tr"))
+    : undefined;
+  if (adresKod && doldurulan !== adresKod && adresMalzemesi) {
+    setDoldurulan(adresKod);
+    setSecili(adresMalzemesi);
+    setArama(adresMalzemesi.ad ?? adresMalzemesi.kod);
+  }
+  // Uygulanan zam adresten türetilir: malzeme ve geçerli oran varsa hesaplanır.
+  const uygulanan = useMemo(() => {
+    const y = adresZam === null || adresZam.trim() === "" ? null : yuzdeParami(adresZam);
+    return adresKod && y !== null ? { kod: adresKod, oran: D(y).dividedBy(100).toFixed() } : null;
+  }, [adresKod, adresZam]);
 
   useEffect(() => {
     const t = setTimeout(() => setGecikmeli(arama.trim()), 300);
@@ -41,7 +68,18 @@ export default function ZamEtkisi() {
 
   function hesapla(e: FormEvent) {
     e.preventDefault();
-    if (secili && fiyatVar && oran !== null) setUygulanan({ kod: secili.kod, oran });
+    if (!secili || !fiyatVar || oran === null) return;
+    // Seçilen kart elde: adresten yeniden aranmasın.
+    setDoldurulan(secili.kod);
+    setParams(
+      (p) => {
+        const y = new URLSearchParams(p);
+        y.set("malzeme", secili.kod);
+        y.set("zam", yuzdeParami(oranMetni) as string);
+        return y;
+      },
+      { replace: true },
+    );
   }
 
   const m = q.data?.malzeme;
@@ -181,6 +219,7 @@ export default function ZamEtkisi() {
           yukleniyor={q.isPending}
           hata={q.error as ApiHatasi | null}
           bosMetin="Bu malzemeyi kullanan ürün yok"
+          kaynakAd="Zam etkisi"
         />
       )}
     </section>

@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Banknote, CircleAlert, Download, Percent, TrendingUp } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
 import { hedefFiyatXlsxAdresi, useHedefFiyat } from "@/api/sorgular/analiz";
@@ -15,6 +15,7 @@ import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
 import { Kart } from "@/sayfalar/dashboard/UstKartlar";
+import { useUrunaGit } from "@/yardimcilar/gezinti";
 import { D, paraBicimle, yuzdeBicimle } from "@/yardimcilar/para";
 import { sayiApi } from "@/yardimcilar/sayi";
 
@@ -38,7 +39,7 @@ const zamVar = (r: HedefFiyatSatiri) => r.gereken_zam !== null && D(r.gereken_za
  */
 export default function HedefFiyat() {
   const { senaryoId } = useSenaryo();
-  const gezin = useNavigate();
+  const urunaGit = useUrunaGit("Marjı koruyan fiyat");
   const [params, setParams] = useSearchParams();
   const bolge = params.get("bolge");
   const seciliBolge = bolge && bolge in BOLGE ? bolge : null;
@@ -203,7 +204,7 @@ export default function HedefFiyat() {
     ),
   });
 
-  const urunYolu = (kod: string) => `/urunler/${encodeURIComponent(kod)}${senaryoId === null ? "" : `?senaryo=${senaryoId}`}`;
+  const urunAc = (kod: string) => urunaGit(kod, senaryoId);
   const bolenMetni = (x: string | undefined) => (x ? paraBicimle(x, "", 2) : "…");
   const adim = v?.yuvarlama ? (D(v.yuvarlama).isInteger() ? D(v.yuvarlama).toFixed(0) : paraBicimle(v.yuvarlama, "", 2)) : "…";
   const listeKurali = `liste fiyatı yalnız Berrak: yurtiçi ÷ ${bolenMetni(v?.bolen_yurtici)}, yurtdışı ÷ ${bolenMetni(v?.bolen_yurtdisi)}, en yakın ${adim} TL`;
@@ -326,7 +327,7 @@ export default function HedefFiyat() {
             : "Bu süzmede hesaplanacak ürün bulunamadı."
         }
         aramaAlani="ad"
-        satirTikla={(r) => gezin(urunYolu(r.kod))}
+        satirTikla={(r) => urunAc(r.kod)}
       />
 
       {hatalilar.length > 0 && (
@@ -335,7 +336,7 @@ export default function HedefFiyat() {
           <ul className="mt-2 flex flex-col gap-1">
             {hatalilar.map((r) => (
               <li key={r.kod}>
-                <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => gezin(urunYolu(r.kod))}>
+                <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => urunAc(r.kod)}>
                   {r.ad} ({r.kod})
                 </button>
                 : <span className="text-muted-foreground">{r.hata}</span>

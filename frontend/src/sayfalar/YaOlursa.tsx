@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { ApiHatasi } from "@/api/istemci";
 import { useYaOlursa, type YaOlursaVarsayimi } from "@/api/sorgular/analiz";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
@@ -8,7 +9,7 @@ import { Button } from "@/bilesenler/ui/button";
 import { Input } from "@/bilesenler/ui/input";
 import { AnalizSonucu } from "@/sayfalar/analiz/AnalizSonucu";
 import { D } from "@/yardimcilar/para";
-import { sayiApi } from "@/yardimcilar/sayi";
+import { yuzdeKutusu, yuzdeParami } from "@/yardimcilar/gezinti";
 
 const ALANLAR: { ad: keyof YaOlursaVarsayimi; etiket: string; aciklama: string }[] = [
   { ad: "kur", etiket: "Döviz kuru", aciklama: "USD, EUR ve diğer tüm kurlar" },
@@ -22,19 +23,40 @@ const BOS: Metinler = { kur: "", ambalaj: "", hammadde: "", adet: "" };
 
 /** "10" -> "0.1"; boş -> "0"; geçersiz -> null. Eksi (düşüş) girilebilir. */
 function oran(metin: string): string | null {
-  if (metin.trim() === "") return "0";
-  const a = sayiApi(metin.replace("%", ""), true);
+  const a = yuzdeParami(metin);
   return a === null ? null : D(a).dividedBy(100).toFixed();
+}
+
+/** Adresteki yüzdeler (`?kur=8&ambalaj=0&hammadde=-2.5&adet=0`) -> kutu metinleri. */
+function adrestenMetin(params: URLSearchParams): Metinler {
+  return Object.fromEntries(ALANLAR.map((a) => [a.ad, yuzdeKutusu(params.get(a.ad))])) as Metinler;
 }
 
 /**
  * Ya olursa: kur, ambalaj, hammadde ve üretim adedi için yüzde değişim yazılır; "Hesapla" ile tüm ürünler kaydetmeden yeniden hesaplanır.
  * Satış fiyatı aynı kalırsa kâr oranının marj eşiğinin altına düştüğü ürünler işaretlenir.
+ * Uygulanan varsayım adreste durur (`?kur=8&ambalaj=0&hammadde=0&adet=0`): ürün ekranına gidip geri dönünce kutular dolu, sonuç hesaplanmış gelir.
  */
 export default function YaOlursa() {
   const { senaryoId } = useSenaryo();
-  const [metin, setMetin] = useState<Metinler>(BOS);
-  const [uygulanan, setUygulanan] = useState<YaOlursaVarsayimi | null>(null);
+  const [params, setParams] = useSearchParams();
+  const adresAnahtari = ALANLAR.map((a) => params.get(a.ad) ?? "").join("|");
+  const [metin, setMetin] = useState<Metinler>(() => adrestenMetin(params));
+  // Adres dışarıdan değişirse (sekme bağlantısı, geri dönüş) kutular adrese uyar; React'in "render sırasında state ayarla" kalıbı.
+  const [sonAdres, setSonAdres] = useState(adresAnahtari);
+  if (sonAdres !== adresAnahtari) {
+    setSonAdres(adresAnahtari);
+    setMetin(adrestenMetin(params));
+  }
+  // Uygulanan varsayım adresten türetilir: adreste hiç alan yoksa henüz hesaplanmadı; geçersiz değer varsa da hesaplanmaz.
+  const uygulanan = useMemo<YaOlursaVarsayimi | null>(() => {
+    if (!ALANLAR.some((a) => params.has(a.ad))) return null;
+    const v = Object.fromEntries(ALANLAR.map((a) => [a.ad, oran(params.get(a.ad) ?? "")])) as Record<
+      keyof YaOlursaVarsayimi,
+      string | null
+    >;
+    return Object.values(v).some((x) => x === null) ? null : (v as YaOlursaVarsayimi);
+  }, [params]);
   const q = useYaOlursa(senaryoId, uygulanan);
   const oranlar = Object.fromEntries(ALANLAR.map((a) => [a.ad, oran(metin[a.ad])])) as Record<keyof YaOlursaVarsayimi, string | null>;
   const gecersiz = ALANLAR.filter((a) => oranlar[a.ad] === null);
@@ -42,7 +64,26 @@ export default function YaOlursa() {
   function hesapla(e: FormEvent) {
     e.preventDefault();
     if (gecersiz.length) return;
-    setUygulanan(oranlar as YaOlursaVarsayimi);
+    setParams(
+      (p) => {
+        const y = new URLSearchParams(p);
+        for (const a of ALANLAR) y.set(a.ad, yuzdeParami(metin[a.ad]) as string);
+        return y;
+      },
+      { replace: true },
+    );
+  }
+
+  function temizle() {
+    setMetin(BOS);
+    setParams(
+      (p) => {
+        const y = new URLSearchParams(p);
+        for (const a of ALANLAR) y.delete(a.ad);
+        return y;
+      },
+      { replace: true },
+    );
   }
 
   return (
@@ -77,7 +118,7 @@ export default function YaOlursa() {
           <Button type="submit" disabled={senaryoId === null || gecersiz.length > 0 || q.isFetching}>
             {q.isFetching ? "Hesaplanıyor…" : "Hesapla"}
           </Button>
-          <Button type="button" variant="outline" onClick={() => setMetin(BOS)}>
+          <Button type="button" variant="outline" onClick={temizle}>
             Temizle
           </Button>
           <span className="text-xs text-muted-foreground">
@@ -102,6 +143,7 @@ export default function YaOlursa() {
           yukleniyor={q.isPending}
           hata={q.error as ApiHatasi | null}
           bosMetin="Ürün yok"
+          kaynakAd="Ya olursa"
         />
       )}
     </section>

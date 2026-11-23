@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { CartesianGrid, Label, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import type { DashboardSatiri } from "@/api/tipler";
+import { urunYolu, useGeldigiDurumu } from "@/yardimcilar/gezinti";
 import { BOLGE_ADI, FIYAT_KAYNAGI_ADI, gecenYilVar, karlilikHaritasi, type FiyatKaynagi, type KarlilikNoktasi } from "./karlilik";
 
 // Tek seri: marka paletinin ilk adımı (açık/koyu temada ayrı token değeri). Bölge bir durumdur; renkle değil konumla ve tabloyla anlatılır.
@@ -52,6 +53,7 @@ interface Props {
  */
 export function KarlilikHaritasi({ satirlar, hedefKarOrani, senaryoId }: Props) {
   const id = useId();
+  const durum = useGeldigiDurumu("Ürün aileleri");
   const gecenYil = gecenYilVar(satirlar);
   const [kaynak, setKaynak] = useState<FiyatKaynagi>(gecenYil ? "gecen_yil" : "hesap");
   const v = useMemo(() => karlilikHaritasi(satirlar, hedefKarOrani, kaynak), [satirlar, hedefKarOrani, kaynak]);
@@ -200,10 +202,7 @@ export function KarlilikHaritasi({ satirlar, hedefKarOrani, senaryoId }: Props) 
                     {risk.map((n) => (
                       <tr key={n.kod} className="border-b last:border-0 odd:bg-muted/40">
                         <td className="px-3 py-1.5 font-mono text-xs">
-                          <Link
-                            to={`/urunler/${encodeURIComponent(n.kod)}?senaryo=${senaryoId}`}
-                            className="text-primary underline-offset-4 hover:underline"
-                          >
+                          <Link to={urunYolu(n.kod, senaryoId)} state={durum} className="text-primary underline-offset-4 hover:underline">
                             {n.kod}
                           </Link>
                         </td>

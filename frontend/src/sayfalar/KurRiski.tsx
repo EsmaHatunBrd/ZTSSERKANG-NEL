@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Boxes, CircleDollarSign, Download, Percent, TrendingUp, Wallet } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
 import { kurRiskiXlsxAdresi, useKurRiski } from "@/api/sorgular/analiz";
@@ -14,6 +14,7 @@ import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
 import { Kart } from "@/sayfalar/dashboard/UstKartlar";
+import { useUrunaGit, yuzdeKutusu, yuzdeParami } from "@/yardimcilar/gezinti";
 import { D, paraBicimle, yuzdeBicimle } from "@/yardimcilar/para";
 import { sayiApi } from "@/yardimcilar/sayi";
 
@@ -67,12 +68,22 @@ function ParaBirimleri({ satirlar: tum }: { satirlar: { para_birimi: string; yil
 /**
  * Kur riski: ürün maliyetinin döviz payı ve tüm kurlar yazılan oran kadar artarsa ürün başına / yıllık etkisi.
  * Yıllık adet geçen yılın satış adedidir (Satış Geçmişi); satışı olmayan üründe yıllık etki hesaplanmaz. Hiçbir şey kaydedilmez.
+ * Hesaplanan oran adreste durur (`?oran=15`, yüzde); adreste yoksa %10 ile açılır.
  */
 export default function KurRiski() {
   const { senaryoId } = useSenaryo();
-  const gezin = useNavigate();
-  const [oranMetni, setOranMetni] = useState("10");
-  const [uygulanan, setUygulanan] = useState<string>("0.1");
+  const urunaGit = useUrunaGit("Kur riski");
+  const [params, setParams] = useSearchParams();
+  const adresOran = params.get("oran");
+  const [oranMetni, setOranMetni] = useState(() => (adresOran === null ? "10" : yuzdeKutusu(adresOran)));
+  // Adresteki oran dışarıdan değişirse (geri dönüş, sekme) kutu adrese uyar.
+  const [sonOran, setSonOran] = useState(adresOran);
+  if (sonOran !== adresOran) {
+    setSonOran(adresOran);
+    setOranMetni(adresOran === null ? "10" : yuzdeKutusu(adresOran));
+  }
+  const adresYuzde = adresOran === null || adresOran.trim() === "" ? null : yuzdeParami(adresOran);
+  const uygulanan = adresYuzde === null ? "0.1" : D(adresYuzde).dividedBy(100).toFixed();
   const oranApi = oranMetni.trim() === "" ? null : sayiApi(oranMetni.replace("%", ""), true);
   const oran = oranApi === null ? null : D(oranApi).dividedBy(100).toFixed();
   const q = useKurRiski(senaryoId, uygulanan);
@@ -83,7 +94,15 @@ export default function KurRiski() {
 
   function hesapla(e: FormEvent) {
     e.preventDefault();
-    if (oran !== null) setUygulanan(oran);
+    if (oran === null) return;
+    setParams(
+      (p) => {
+        const y = new URLSearchParams(p);
+        y.set("oran", yuzdeParami(oranMetni) as string);
+        return y;
+      },
+      { replace: true },
+    );
   }
 
   // En çok etkilenen üstte: yıllık etki, yoksa birim etki; hatalılar sonda.
@@ -245,7 +264,7 @@ export default function KurRiski() {
         bosMetin="Ürün yok"
         bosAciklama="Bu senaryoda hesaplanacak ürün bulunamadı."
         aramaAlani="ad"
-        satirTikla={(r) => gezin(`/urunler/${encodeURIComponent(r.kod)}${senaryoId === null ? "" : `?senaryo=${senaryoId}`}`)}
+        satirTikla={(r) => urunaGit(r.kod, senaryoId)}
       />
     </section>
   );

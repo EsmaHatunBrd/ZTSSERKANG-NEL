@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowRight, Download, TriangleAlert, X } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/bilesenler/ui/button";
 import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
+import { useUrunaGit } from "@/yardimcilar/gezinti";
 import { D, paraBicimle, topla, yuzdeBicimle } from "@/yardimcilar/para";
 
 interface BolgeTanimi {
@@ -85,9 +86,22 @@ function Ipucu({ active, payload }: { active?: boolean; payload?: { payload: Nok
  */
 export default function KarlilikHaritasi() {
   const { senaryoId } = useSenaryo();
-  const gezin = useNavigate();
+  const urunaGit = useUrunaGit("Kârlılık haritası");
   const q = useKarlilik(senaryoId);
-  const [secili, setSecili] = useState<KarlilikBolgesi | null>(null);
+  // Seçili bölge adreste (`?bolge=`): ürün ekranından geri dönünce süzgeç korunur.
+  const [params, setParams] = useSearchParams();
+  const bolgeParam = params.get("bolge");
+  const secili = bolgeParam && bolgeParam in BOLGE ? (bolgeParam as KarlilikBolgesi) : null;
+  const setSecili = (ad: KarlilikBolgesi | null) =>
+    setParams(
+      (p) => {
+        const y = new URLSearchParams(p);
+        if (ad === null) y.delete("bolge");
+        else y.set("bolge", ad);
+        return y;
+      },
+      { replace: true },
+    );
   const v = q.data;
 
   const noktalar = useMemo(() => {
@@ -302,7 +316,7 @@ export default function KarlilikHaritasi() {
                     isAnimationActive={false}
                     onClick={(n: unknown) => {
                       const kod = (n as { payload?: Nokta } | undefined)?.payload?.kod;
-                      if (kod) gezin(`/urunler/${encodeURIComponent(kod)}${senaryoId === null ? "" : `?senaryo=${senaryoId}`}`);
+                      if (kod) urunaGit(kod, senaryoId);
                     }}
                     className="cursor-pointer"
                   />
@@ -350,7 +364,7 @@ export default function KarlilikHaritasi() {
         bosMetin={secili ? `"${BOLGE[secili].etiket}" bölgesinde ürün yok` : "Ürün yok"}
         aramaAlani="ad"
         toplamSatiri={toplamSatiri}
-        satirTikla={(r) => gezin(`/urunler/${encodeURIComponent(r.kod)}${senaryoId === null ? "" : `?senaryo=${senaryoId}`}`)}
+        satirTikla={(r) => urunaGit(r.kod, senaryoId)}
       />
     </section>
   );

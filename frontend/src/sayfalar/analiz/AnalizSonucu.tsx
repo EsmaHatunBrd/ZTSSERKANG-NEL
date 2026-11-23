@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Percent, TrendingUp, TriangleAlert, Boxes } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
 import type { AnalizOzeti, AnalizSatiri } from "@/api/tipler";
@@ -9,6 +8,7 @@ import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
 import { Kart } from "@/sayfalar/dashboard/UstKartlar";
+import { useUrunaGit } from "@/yardimcilar/gezinti";
 import { D, yuzdeBicimle } from "@/yardimcilar/para";
 
 /** Artış kırmızı (maliyet yükseliyor), düşüş yeşil; 0 soluk. */
@@ -35,14 +35,16 @@ interface Props {
   yukleniyor: boolean;
   hata: ApiHatasi | null;
   bosMetin: string;
+  /** Ürün ekranındaki "Geri: …" bağlantısında görünecek kaynak sayfa adı. */
+  kaynakAd: string;
 }
 
 /**
  * Ya olursa ve zam etkisi sonucunun ortak gösterimi: özet kartları ve ürün tablosu (en çok etkilenen üstte). "Fiyat aynı kalırsa kâr",
  * satış fiyatı değiştirilmezse kalan kâr oranıdır; marj eşiğinin altındakiler işaretlenir ve süzülebilir. Satıra tıklayınca ürün ekranı açılır.
  */
-export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosMetin }: Props) {
-  const gezin = useNavigate();
+export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosMetin, kaynakAd }: Props) {
+  const urunaGit = useUrunaGit(kaynakAd);
   const { senaryoId } = useSenaryo();
   const [yalnizEsikAlti, setYalnizEsikAlti] = useState(false);
   const esik = marjEsigi ? yuzdeBicimle(marjEsigi, 0) : "—";
@@ -130,7 +132,7 @@ export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosM
         hata={hata}
         bosMetin={yalnizEsikAlti ? `Kârı ${esik} altına düşen ürün yok` : bosMetin}
         aramaAlani="ad"
-        satirTikla={(r) => gezin(`/urunler/${encodeURIComponent(r.kod)}${senaryoId === null ? "" : `?senaryo=${senaryoId}`}`)}
+        satirTikla={(r) => urunaGit(r.kod, senaryoId)}
       />
     </div>
   );

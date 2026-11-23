@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import type { YonetimOzeti } from "@/api/tipler";
 import { Badge } from "@/bilesenler/ui/badge";
 import { cn } from "@/lib/utils";
+import { useGeldigiDurumu } from "@/yardimcilar/gezinti";
 import { D, paraBicimle } from "@/yardimcilar/para";
 import { YonetimKarti } from "./YonetimKarti";
 
@@ -106,6 +107,7 @@ export function StokEtkisiKarti({ ozet, sorgu }: KartProps) {
 
 /** Hesaplanamayan ürünler: uyarı listesi; boşsa çizilmez. */
 export function UyarilarKarti({ ozet, sorgu }: KartProps) {
+  const durum = useGeldigiDurumu("Yönetim Özeti");
   if (ozet.uyarilar.length === 0) return null;
   return (
     <YonetimKarti
@@ -117,7 +119,11 @@ export function UyarilarKarti({ ozet, sorgu }: KartProps) {
       <ul className="flex flex-col gap-1 text-sm">
         {ozet.uyarilar.map((u) => (
           <li key={u.kod} className="flex flex-wrap items-baseline gap-x-2">
-            <Link to={`/urunler/${encodeURIComponent(u.kod)}${sorgu}`} className="font-medium underline-offset-4 hover:underline">
+            <Link
+              to={`/urunler/${encodeURIComponent(u.kod)}${sorgu}`}
+              state={durum}
+              className="font-medium underline-offset-4 hover:underline"
+            >
               {u.ad}
             </Link>
             <span className="font-mono text-xs text-muted-foreground">{u.kod}</span>

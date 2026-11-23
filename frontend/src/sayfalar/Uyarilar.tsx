@@ -7,6 +7,7 @@ import { useSenaryo } from "@/bilesenler/SenaryoSecici";
 import { Badge } from "@/bilesenler/ui/badge";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { KONTROL_SEKMELERI, SayfaSekmeleri } from "@/bilesenler/SayfaSekmeleri";
+import { urunYolu, useGeldigiDurumu } from "@/yardimcilar/gezinti";
 
 export type UyariKategorisi = "fiyat" | "kur" | "hat" | "sinif" | "yurtdisi" | "vardiya" | "diger";
 
@@ -64,6 +65,7 @@ export function uyariKategorisi(metin: string): UyariKategorisi {
 /** Fiyatsız malzemeler: malzeme başına tek satır, geçtiği ürünler açılır listede (muhasebeye sorulacak liste). */
 function FiyatsizBolumu({ uyarilar, url }: { uyarilar: Uyari[]; url: (kod: string) => string }) {
   const malzemeler = useMemo(() => fiyatsizMalzemeler(uyarilar), [uyarilar]);
+  const durum = useGeldigiDurumu("Ürün uyarıları");
   return (
     <section id="uyari-fiyat" aria-labelledby="uyari-baslik-fiyat" role="region" className="rounded-lg border">
       <div className="flex flex-col gap-1 border-b px-3 py-2">
@@ -89,7 +91,7 @@ function FiyatsizBolumu({ uyarilar, url }: { uyarilar: Uyari[]; url: (kod: strin
               </summary>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 {m.urunler.map((kod) => (
-                  <Link key={kod} to={url(kod)} className="text-primary underline-offset-4 hover:underline">
+                  <Link key={kod} to={url(kod)} state={durum} className="text-primary underline-offset-4 hover:underline">
                     {kod}
                   </Link>
                 ))}
@@ -121,7 +123,8 @@ export default function Uyarilar() {
   }, [kayitlar]);
 
   const urunSayisi = useMemo(() => new Set(kayitlar.map((u) => u.urun_kodu)).size, [kayitlar]);
-  const url = (kod: string) => `/urunler/${encodeURIComponent(kod)}?senaryo=${senaryoId}`;
+  const url = (kod: string) => urunYolu(kod, senaryoId);
+  const durum = useGeldigiDurumu("Ürün uyarıları");
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -176,7 +179,7 @@ export default function Uyarilar() {
                 <ul className="divide-y">
                   {g.uyarilar.map((u, i) => (
                     <li key={`${u.urun_kodu}-${i}`} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2 text-sm">
-                      <Link to={url(u.urun_kodu)} className="font-medium text-primary underline-offset-4 hover:underline">
+                      <Link to={url(u.urun_kodu)} state={durum} className="font-medium text-primary underline-offset-4 hover:underline">
                         {u.urun_kodu}
                       </Link>
                       <span>{u.uyari}</span>

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   Boxes,
   Calculator,
   CalendarRange,
@@ -37,6 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useGeriVar } from "@/yardimcilar/gezinti";
 import { DuzenlemeKilidiSaglayici } from "./DuzenlemeKilidi";
 import { useOturum } from "./GirisKapisi";
 import { HesapDugmesi } from "./HesapDugmesi";
@@ -357,6 +359,28 @@ function YardimBaglantisi() {
   );
 }
 
+/**
+ * Üst çubukta "← Geri": uygulama içinde bir önceki ekrana döner (tarayıcının geri tuşu gibi; Alt+← de aynı işi yapar).
+ * Yalnız uygulama içinde geri gidilecek sayfa varsa görünür (ilk açılan sayfada yok).
+ */
+function GeriDugmesi() {
+  const gezin = useNavigate();
+  const geriVar = useGeriVar();
+  if (!geriVar) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Geri"
+      title="Önceki ekrana dön (Alt+←)"
+      onClick={() => gezin(-1)}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      <span className="hidden sm:inline">Geri</span>
+    </button>
+  );
+}
+
 export function Kabuk() {
   const [acik, setAcik] = useState(false);
   // Masaüstünde menü daraltılabilir (yalnız simgeler); tercih hatırlanır. Mobil çekmece (acik) her zaman geniştir.
@@ -439,6 +463,7 @@ export function Kabuk() {
                   {acik ? <X className="size-4" /> : <MenuSimgesi className="size-4" />}
                 </button>
               )}
+              <GeriDugmesi />
               {alan === "fiyat" && <SenaryoSecici />}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">

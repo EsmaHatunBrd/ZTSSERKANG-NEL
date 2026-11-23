@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Columns3, Copy, PackagePlus, Upload, X } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type Decimal from "decimal.js";
 import { useTutarlilik } from "@/api/sorgular/tutarlilik";
 import { useUrunler } from "@/api/sorgular/urunler";
@@ -16,6 +16,7 @@ import { Input } from "@/bilesenler/ui/input";
 import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
+import { useUrunaGit } from "@/yardimcilar/gezinti";
 import { D, paraBicimle, topla } from "@/yardimcilar/para";
 import { ambalajMetni } from "@/yardimcilar/ambalaj";
 import { useSenaryoSayfasi } from "@/yardimcilar/sayfalama";
@@ -149,7 +150,7 @@ export default function Dashboard() {
   const oturum = useOturum();
   // İzleyici ve satın alma çalışma açamaz, ürün ekleyemez: boş durumlarda bu yollar gösterilmez.
   const yonetebilir = senaryoYonetebilir(oturum.girisZorunlu, oturum.rol);
-  const gezin = useNavigate();
+  const urunaGit = useUrunaGit("Genel Bakış");
   const [gecici, setGecici] = useState(false);
   const [arama, setArama] = useState("");
   const [hat, setHat] = useState("");
@@ -524,7 +525,7 @@ export default function Dashboard() {
             hata={(urunler.error as ApiHatasi | null) ?? null}
             bosMetin="Ürün bulunamadı"
             bosAciklama={suzgecVar ? "Süzgeçleri temizleyip tekrar deneyin" : "Henüz kayıt yok — Veri Aktar ile yükleyin"}
-            satirTikla={(s) => gezin(`/urunler/${encodeURIComponent(s.kod)}?senaryo=${senaryoId}`)}
+            satirTikla={(s) => urunaGit(s.kod, senaryoId)}
             toplamSatiri={(rows) => ({
               kod: "Toplam (görünen)",
               uretim_adedi: (

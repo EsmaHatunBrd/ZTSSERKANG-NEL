@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { History, PackagePlus, Star } from "lucide-react";
 import { useUrunler } from "@/api/sorgular/urunler";
 import type { ApiHatasi } from "@/api/istemci";
@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/bilesenler/ui/button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/bilesenler/ui/input";
 import { useSenaryoSayfasi } from "@/yardimcilar/sayfalama";
+import { urunYolu, useGeldigiDurumu, useUrunaGit } from "@/yardimcilar/gezinti";
 import { VeriTablosu, type SutunTanimi } from "@/bilesenler/VeriTablosu";
 import { ambalajMetni } from "@/yardimcilar/ambalaj";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
@@ -61,6 +62,7 @@ function UrunCipleri({
   satirlar: DashboardSatiri[];
   senaryoId: number;
 }) {
+  const durum = useGeldigiDurumu("Ürün Maliyeti");
   if (kodlar.length === 0) return null;
   const adlar = new Map(satirlar.map((s) => [s.kod, s.ad]));
   return (
@@ -75,7 +77,8 @@ function UrunCipleri({
           return (
             <li key={kod}>
               <Link
-                to={`/urunler/${encodeURIComponent(kod)}?senaryo=${senaryoId}`}
+                to={urunYolu(kod, senaryoId)}
+                state={durum}
                 className="inline-flex max-w-[28rem] items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
                 {ad && <span className="truncate">{ad}</span>}
@@ -92,7 +95,7 @@ function UrunCipleri({
 /** Menüdeki "Ürün Maliyeti" girişi: ürün seçilir, satır `/urunler/:kod?senaryo=` ekranına gider. */
 export default function Urunler() {
   const { senaryoId } = useSenaryo();
-  const gezin = useNavigate();
+  const urunaGit = useUrunaGit("Ürün Maliyeti");
   const [arama, setArama] = useState("");
   const [favoriler, setFavoriler] = useState<string[]>(() => favorileriOku());
   const [sonAcilanlar, setSonAcilanlar] = useState<string[]>(() => sonAcilanlariOku());
@@ -206,7 +209,7 @@ export default function Urunler() {
           }
           satirTikla={(s) => {
             setSonAcilanlar(sonAcilaniKaydet(s.kod));
-            gezin(`/urunler/${encodeURIComponent(s.kod)}?senaryo=${senaryoId}`);
+            urunaGit(s.kod, senaryoId);
           }}
         />
       </div>

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, TriangleAlert } from "lucide-react";
-import { Link, UNSAFE_DataRouterContext, useBlocker, useParams } from "react-router-dom";
+import { ArrowLeft, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Link, UNSAFE_DataRouterContext, useBlocker, useLocation, useParams } from "react-router-dom";
 import { HATA_KODU, hataMetni, type ApiHatasi } from "@/api/istemci";
 import { useHesapla, useTopluKaydet } from "@/api/sorgular/hesaplar";
 import { useGiderHavuzlari } from "@/api/sorgular/gider";
@@ -16,6 +16,7 @@ import { Button } from "@/bilesenler/ui/button";
 import { Input } from "@/bilesenler/ui/input";
 import { UyariRozeti } from "@/bilesenler/UyariRozeti";
 import { AYRILMA_UYARISI, useAyrilmaUyarisi } from "@/yardimcilar/ayrilmaUyarisi";
+import { geldigiOku } from "@/yardimcilar/gezinti";
 import { sonAcilaniKaydet } from "@/yardimcilar/sonAcilanlar";
 import { FinansmanTablosu } from "./urun/FinansmanTablosu";
 import { GiderKalemleri } from "./urun/GiderKalemleri";
@@ -133,6 +134,8 @@ function HesapDurumu({ hesaplaniyor, hata, kayit }: { hesaplaniyor: boolean; hat
 
 export default function UrunMaliyeti() {
   const { kod = "" } = useParams();
+  // Analiz ya da listeden gelindiyse kaynak sayfa (router state); doğrudan adresle açılınca yok.
+  const geldigi = geldigiOku(useLocation().state);
   // Ürün seçicideki "Son açılanlar": doğrudan adres/hızlı arama ile açılan ürünler de listeye girsin.
   useEffect(() => {
     if (kod) sonAcilaniKaydet(kod);
@@ -336,6 +339,15 @@ export default function UrunMaliyeti() {
       {veriYonlendirici && <GecisEngeli aktif={sayi > 0} />}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
+          {geldigi && (
+            <Link
+              to={geldigi.yol}
+              className="inline-flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden />
+              Geri: {geldigi.ad}
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">{baslikAdi}</h1>
           <p className="text-sm text-muted-foreground">
             <Badge variant="outline">{kod}</Badge>
