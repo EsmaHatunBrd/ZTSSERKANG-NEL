@@ -206,6 +206,30 @@ Betik: `test-dongusu/deneme/11-19-2026-fiyat-girisi-denemesi.py`. Sonuçlar ayn�
 
 Ekrandaki üç fiyat giriş yeri (Malzeme Fiyatları, Veri Girişi › Malzeme fiyatı, Veri Girişi › Yeni malzeme) aynı sunucu ucunu (`POST /malzemeler/{kod}/fiyatlar`) kullanıyor.
 
-## Kalan
+## SMM ekle, değiştir, sil (25.11.2026)
 
-SMM ekranlarında elle ekle/değiştir/sil denemesi (stok kalemi düzeltme, mizan elle girişi, üretim süresi) yapılmadı. Test sunucusu 8048'de açık; veritabanı `test-dongusu/deneme/11-18-2026-direktor-deneme.db`.
+Betik: `test-dongusu/deneme/11-25-2026-smm-ekle-degistir-sil.py`, uydurma Ekim 2026 dönemi, 8048. Sonuçlar aynı adla `-sonuc.txt` dosyasında. **32 kontrolün 32'si tuttu.** Her adımdan sonra stok, sarf farkı, üretim maliyeti, SMM özeti, gider dağıtımı ve günlük kontrol edildi; geri alınınca dönem kuruşu kuruşuna eski hâline döndü.
+
+**Denenenler:**
+1. Stok sayım düzeltmesi: sarf farkı = sayım farkı × ortalama fiyat (89.337,42 TL); dönem sonu stok, ilk madde ve üretim maliyeti aynı tutarla değişiyor.
+2. Yeni stok kalemi: stok sayfasında görünüyor, ilk madde 600 TL artıyor; aynı kodla ikinci kalem reddediliyor (409).
+3. Gider mizanı 720 hesabı +100.000 TL.
+4. Stok mizanına elle satır ekleme ve silme.
+5. Üretim süresi değiştirme, ekleme ve silme: dağıtılan işçilik toplamı aynı kalıyor, yalnız ürünler arası pay değişiyor.
+6. Kilitli dönemde yazma reddediliyor; kilidi yalnız Genel Direktör açıyor.
+
+**Bulunan ve düzeltilen:** üretim süresi değişikliklerinde neden günlüğe yazılmıyordu ve ekran neden sormuyordu. Artık Kaydet, Ekle ve Sil neden istiyor, silme onay soruyor, neden günlükte görünüyor.
+
+**Doğrulanmalı (muhasebe):** 720 hesabına eklenen 100.000 TL ürünlere dağıtılmıyor (dağıtılan 296.000 TL'de kalıyor), SMM'ye doğrudan 100.000 TL ekleniyor. Dağıtılmayan direkt işçilik farkının doğrudan SMM'ye yazılması doğru mu?
+
+**Bilgi:**
+- SMM stok kalemi silinemiyor, yalnız sıfırlanabiliyor. Bu yüzden betik her koşuda boş bir 99.99.9NN kodu seçiyor.
+- Süre değişikliğinde SMM 1 kuruş oynayabiliyor (yuvarlama).
+
+## Son kontrol (25.11.2026)
+
+- Yeni sezonu sıfırdan kuran kuru koşu: 206 / 206
+- Birim fiyat girişi: 226 / 226
+- SMM ekle, değiştir, sil: 32 / 32
+- Arayüz testleri: 679 / 679
+- Backend tam koşu: hatasız

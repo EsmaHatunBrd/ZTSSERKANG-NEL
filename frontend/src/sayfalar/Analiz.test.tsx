@@ -113,6 +113,43 @@ describe("Zam etkisi", () => {
     expect(screen.getByText(/Bu malzemeyi 1 ürün kullanıyor/)).toBeInTheDocument();
   });
 
+  it("yıllık etki: kartta geçen yılın satış adediyle toplam, tabloda ürün başına; adeti olmayan üründe —", async () => {
+    sunucu.use(
+      http.get(`${T}/analiz/zam-etkisi`, () =>
+        HttpResponse.json({
+          malzeme: {
+            kod: "M-001",
+            ad: "Cam Kavanoz",
+            tip: "0008-Ambalaj Malzeme",
+            birim: "AD",
+            fiyat: "5.9",
+            para_birimi: "TL",
+            yeni_fiyat: "6.49",
+          },
+          oran: "0.1",
+          marj_esigi: "0.10",
+          ozet: { ...ozet(2, 0), yillik_etki_toplam: "8203636.36", adetsiz_urun: 1 },
+          kayitlar: [
+            { ...satir("U1", "Biber Turşusu", "0.03", "0.16", false), yillik_adet: "5640000", yillik_etki: "8203636.36" },
+            { ...satir("U2", "Kornişon", "0.02", "0.17", false), yillik_adet: null, yillik_etki: null },
+          ],
+        }),
+      ),
+    );
+    kurSayfa(<ZamEtkisi />);
+    await userEvent.type(screen.getByLabelText("Malzeme"), "M-0");
+    const secenekler = await screen.findByRole("list", { name: "Malzeme seçenekleri" });
+    await userEvent.click((await within(secenekler).findAllByRole("button"))[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Hesapla" }));
+    expect(await screen.findByText("Kornişon")).toBeInTheDocument();
+    expect(screen.getByText("Yıllık etki (geçen yılın satış adediyle)")).toBeInTheDocument();
+    expect(screen.getAllByText(/8\.203\.636/).length).toBeGreaterThanOrEqual(2); // kart + tablo satırı
+    expect(screen.getByRole("columnheader", { name: /Yıllık etki/ })).toBeInTheDocument();
+    const kornison = screen.getByText("Kornişon").closest("tr")!;
+    expect(within(kornison).getAllByText("—").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1 üründe geçen yıl satışı yok/)).toBeInTheDocument();
+  });
+
   it("fiyatı 0 olan kalem seçilirse uyarı çıkar ve hesaplanmaz", async () => {
     const ilk = malzemeler.filter((m) => !m.kart_yok)[0];
     sunucu.use(

@@ -278,6 +278,64 @@ describe("SMM", () => {
     // dağıtım anahtarı değişir
     await userEvent.selectOptions(screen.getByLabelText("Dağıtım anahtarı — 50 · İşçilik + GÜG"), "uretim");
     await waitFor(() => expect(dagitimGovdesi).toEqual({ havuzlar: {}, anahtarlar: { "50": "uretim" } }));
+    // Excel kıyası olan dönemde kart, Excel sütunu ve süzgeç görünür
+    expect(screen.getByRole("button", { name: /50 · Etiketleme/ })).toHaveTextContent("Excel'le 1/2 aynı");
+    expect(within(screen.getByRole("table")).getByRole("columnheader", { name: /^Excel/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Yalnız Excel'den farklı olanlar")).toBeInTheDocument();
+  });
+
+  it("üretim maliyeti: Excel kıyası olmayan dönemde 0/0 yazmaz, Excel sütunu ve süzgeci gizlenir", async () => {
+    const ozet = (asama: number, ad: string) => ({
+      asama,
+      ad,
+      urun_sayisi: 1,
+      uretilen_urun: 1,
+      sure_yok: 0,
+      alim_kurali: 0,
+      kod_bosluklu: 0,
+      excel_elle: 0,
+      malzeme: "2347",
+      iscilik: "300",
+      gug: "0",
+      fire: "21.47",
+      toplam: "2668.47",
+      excel: { karsilastirilan: 0, esit: 0, farkli: 0, farkli_ornek: [] },
+    });
+    sunucu.use(
+      http.get(`${T}/smm/donemler`, () => HttpResponse.json({ kayitlar: [{ ...donem, kaynak_dosya: null }] })),
+      http.get(`${T}/smm/donemler/:id/uretim`, () =>
+        HttpResponse.json({
+          donem,
+          asama: 50,
+          ozetler: [ozet(20, "Sebze kabul"), ozet(40, "Üretim hattı"), ozet(50, "Etiketleme")],
+          dagitim: { havuzlar: [], dagitilan: "0", mizan_720: null, mizan_730: null, dagitilmayan: null, anahtarlar: [] },
+          kayitlar: [
+            {
+              ...{
+                kod: "03-1",
+                ad: "Biber 370 etiketli",
+                birim: "AD",
+                uretim_miktar: "100",
+                malzeme: "23.47",
+                stok_payi: "0",
+                iscilik: "3",
+              },
+              ...{ gug: "0", fire: "0.2147", alim_fiyati: "0", alim_kurali: false, birim_maliyet: "26.6847", toplam: "2668.47" },
+              ...{ satir_sayisi: 2, sure_yok: false, excel_birim: null, excel_farkli: false },
+            },
+          ],
+        }),
+      ),
+    );
+    kurSayfa(<SmmUretim />);
+    await screen.findByText("Biber 370 etiketli");
+    for (const ad of [/20 · Sebze kabul/, /40 · Üretim hattı/, /50 · Etiketleme/]) {
+      const kart = screen.getByRole("button", { name: ad });
+      expect(kart).toHaveTextContent("Excel kıyası yok");
+      expect(kart).not.toHaveTextContent("0/0");
+    }
+    expect(within(screen.getByRole("table")).queryByRole("columnheader", { name: /^Excel/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Yalnız Excel'den farklı olanlar")).not.toBeInTheDocument();
   });
 
   it("üretim süreleri: satır düzenlenir ve eklenir", async () => {
@@ -310,18 +368,24 @@ describe("SMM", () => {
     );
     kurSayfa(<SmmSureler />);
     await userEvent.click(await screen.findByRole("button", { name: "Düzenle — 03-1" }));
+    expect(screen.getByRole("button", { name: "Kaydet" })).toBeDisabled(); // neden yok
+    await userEvent.type(screen.getByLabelText(/^Neden/), "Süre ölçümü");
     const kutu = screen.getByLabelText("Dolum sn — 03-1");
     await userEvent.clear(kutu);
     await userEvent.type(kutu, "2");
     await userEvent.click(screen.getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect((istekler[0].govde as Record<string, unknown>).dolum_sn).toBe("2"));
+    expect((istekler[0].govde as Record<string, unknown>).neden).toBe("Süre ölçümü");
     await userEvent.click(screen.getByRole("button", { name: /Satır ekle/ }));
     expect(screen.getByRole("button", { name: "Ekle" })).toBeDisabled(); // kod zorunlu
     await userEvent.type(screen.getByLabelText("Mamul kodu (50) (yeni)"), "03-2");
     await userEvent.type(screen.getByLabelText("Dolum sn (yeni)"), "1,5");
     await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
     await waitFor(() =>
-      expect(istekler[1]).toEqual({ yol: "post", govde: { mamul_kod: "03-2", yari_mamul_kod: null, ad: null, dolum_sn: "1.5" } }),
+      expect(istekler[1]).toEqual({
+        yol: "post",
+        govde: { mamul_kod: "03-2", yari_mamul_kod: null, ad: null, dolum_sn: "1.5", neden: "Süre ölçümü" },
+      }),
     );
   });
 

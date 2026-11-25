@@ -117,6 +117,47 @@ describe("Arşiv", () => {
     expect(await screen.findByText("Farklı ürünler kıyaslanıyor: A ve B.")).toBeInTheDocument();
   });
 
+  it("aynı ürünün iki kaydında farkın kaynağı adım adım gösterilir; farklı üründe açıklama yazılır", async () => {
+    const u = userEvent.setup();
+    const adimlar = [
+      { kaynak: "fiyat", etiket: "Malzeme fiyatları", fark: "1.454545" },
+      { kaynak: "recete", etiket: "Reçete (miktar, fire, elle fiyat)", fark: "0" },
+      { kaynak: "uretim", etiket: "Üretim bilgileri", fark: "0" },
+      { kaynak: "gider", etiket: "Giderler (oran ve elle)", fark: "0" },
+      { kaynak: "kur", etiket: "Döviz kurları", fark: "0.006411" },
+      { kaynak: "enflasyon", etiket: "Enflasyon", fark: "0" },
+      { kaynak: "diger", etiket: "Diğer parametreler (faiz, stok, kâr)", fark: "0" },
+    ] as const;
+    let yanit: object = { ...arsivKiyasi, ayristirma: adimlar, toplam_fark: "1.460956", ayristirma_notu: null };
+    sunucu.use(http.get("*/api/v1/arsiv/kiyas", () => HttpResponse.json(yanit)));
+    kurSayfa(<Arsiv />);
+    await u.click(await screen.findByLabelText("Kıyas için seç URUN-001 2026-10-21"));
+    await u.click(screen.getByLabelText("Kıyas için seç URUN-001 2026-09-15"));
+    await u.click(screen.getByRole("button", { name: "Kıyasla" }));
+    const kaynak = within(await screen.findByRole("region", { name: "Farkın kaynağı" }));
+    expect(kaynak.getByText("Malzeme fiyatları")).toBeInTheDocument();
+    expect(kaynak.getByText("Döviz kurları")).toBeInTheDocument();
+    expect(kaynak.getByText("Toplam fark")).toBeInTheDocument();
+    expect(kaynak.getByText(/1,45/)).toBeInTheDocument();
+    expect(kaynak.getByText(/1,46/)).toBeInTheDocument();
+
+    yanit = {
+      ...arsivKiyasi,
+      ayristirma: null,
+      toplam_fark: "2.5",
+      ayristirma_notu: "Farklı ürünlerin kayıtları kıyaslandığı için farkın kaynağı gösterilmez.",
+    };
+    await u.click(screen.getByRole("button", { name: "Kıyası kapat" }));
+    await u.click(screen.getByLabelText("Kıyas için seç URUN-001 2026-10-21"));
+    await u.click(screen.getByLabelText("Kıyas için seç URUN-001 2026-10-21"));
+    await u.click(screen.getByRole("button", { name: "Kıyasla" }));
+    expect(
+      await within(await screen.findByRole("region", { name: "Farkın kaynağı" })).findByText(
+        /Farklı ürünlerin kayıtları kıyaslandığı için/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("Kilitle: neden zorunlu; onayda kilitle ucuna neden gönderilir", async () => {
     const u = userEvent.setup();
     kurSayfa(<Arsiv />);

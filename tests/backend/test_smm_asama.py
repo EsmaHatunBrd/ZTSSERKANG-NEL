@@ -296,3 +296,17 @@ def test_uretim_sureleri_duzenlenir(istemci):  # noqa: F811
     assert istemci.delete(f"{A}/smm/sureler/{r.json()['id']}").status_code == 204
     assert len(istemci.get(f"{A}/smm/donemler/{did}/sureler", params={"arama": "03-1"}).json()["kayitlar"]) == 1
     assert "üretim süresi değişti" in istemci.get(f"{A}/gunluk").text
+
+
+def test_uretim_suresi_nedeni_gunluge_yazilir(istemci):  # noqa: F811
+    did = _yukle(istemci)
+    s1 = next(x for x in istemci.get(f"{A}/smm/donemler/{did}/sureler").json()["kayitlar"] if x["kod"] == "03-1")
+    assert istemci.put(f"{A}/smm/sureler/{s1['id']}", json={"dolum_sn": "2", "neden": "Süre ölçümü yenilendi"}).status_code == 200
+    r = istemci.post(f"{A}/smm/donemler/{did}/sureler", json={"mamul_kod": "03-2", "ad": "Hazır kavanoz", "dolum_sn": "1", "neden": "Yeni ürün"})
+    assert r.status_code == 201
+    assert istemci.delete(f"{A}/smm/sureler/{r.json()['id']}", params={"neden": "Yanlış girildi"}).status_code == 204
+    g = {k["baslik"]: k for k in istemci.get(f"{A}/gunluk", params={"q": "üretim süresi"}).json()["kayitlar"]}
+    assert g["SMM dönemi üretim süresi değişti"]["neden"] == "Süre ölçümü yenilendi"
+    assert g["SMM dönemi üretim süresi eklendi"]["neden"] == "Yeni ürün"
+    sil = g["SMM dönemi üretim süresi silindi"]
+    assert sil["neden"] == "Yanlış girildi" and sil["yeni"] in (None, "")

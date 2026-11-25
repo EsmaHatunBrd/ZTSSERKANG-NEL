@@ -1646,6 +1646,8 @@ class AnalizSatiri(BaseModel):
     kar_orani: str | None
     mevcut_fiyatla_kar: str | None
     esik_alti: bool
+    yillik_adet: str | None = None   # geçen yılın satış adedi (kur riskiyle aynı kaynak); satışı yoksa null
+    yillik_etki: str | None = None   # fark_tl x yillik_adet; adet yoksa null
 
 
 class AnalizOzeti(BaseModel):
@@ -1655,6 +1657,8 @@ class AnalizOzeti(BaseModel):
     en_yuksek_fark_yuzde: str | None
     esik_alti: int
     hatali: int
+    yillik_etki_toplam: str = "0"   # adedi olan ürünlerin yillik_etki toplamı
+    adetsiz_urun: int = 0           # hesaplanan ama geçen yıl satış adedi olmayan ürün sayısı (toplama girmez)
 
 
 class YaOlursaVarsayimlari(BaseModel):
@@ -2121,6 +2125,7 @@ class SmmSureGiris(BaseModel):
     dolum_adam_sn: Decimal | None = None
     etiket_sn: Decimal | None = None
     etiket_adam_sn: Decimal | None = None
+    neden: str | None = Field(None, max_length=300)
 
 
 class SmmAsamaKarsilastirma(BaseModel):

@@ -1,6 +1,7 @@
 """Değişiklik Günlüğü ve Arşiv yanıt/istek şemaları (semalar.py'den ayrı: eşzamanlı çalışmada çakışmayı önler)."""
 from typing import Any, Literal
 from pydantic import BaseModel, Field
+from .kiyas_semalari import BgKiyasAyristirma
 
 GunlukTuru = Literal["parametre", "fiyat", "fire", "metin", "recete", "hesap", "teklif", "urun", "hedef", "havuz", "ambalaj", "kapasite", "satis", "diger"]
 
@@ -144,3 +145,8 @@ class ArsivKiyasi(BaseModel):
     toplamlar: list[KiyasAlani]
     fiyatlar: list[KiyasAlani]
     satirlar: list[KiyasSatiri]
+    # Farkın kaynağı (aynı ürünün iki kaydı): Bütçe vs Gerçekleşen ile aynı zincirleme ikame; adımların toplamı = toplam_fark.
+    # Farklı ürün ya da okunamayan kayıt: ayristirma null, ayristirma_notu nedenini söyler.
+    ayristirma: list[BgKiyasAyristirma] | None = None
+    toplam_fark: str | None = None   # finansman dahil birim maliyet TL: B - A
+    ayristirma_notu: str | None = None

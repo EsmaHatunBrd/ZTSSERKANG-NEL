@@ -557,6 +557,9 @@ export default function SmmUretim() {
   const q = useSmmUretim(secim.donemId, { asama, arama: gecikmeli, yalniz_farkli: yalnizFarkli });
   const v = q.data;
   const ozet = v?.ozetler.find((o) => o.asama === asama);
+  // Dönemin bu aşamada Excel kıyası yoksa (karşılaştırılan 0: Excel'siz dönem) Excel sütunu ve "farklı olanlar" süzgeci anlamsız.
+  const excelKiyasi = (ozet?.excel.karsilastirilan ?? 0) > 0;
+  if (ozet && !excelKiyasi && yalnizFarkli) setYalnizFarkli(false); // kıyası olmayan aşamaya/döneme geçilince süzgeç kalkar
   const kayitlar = (v?.kayitlar ?? []).filter((u) => !yalnizUretilen || yalnizFarkli || D(u.uretim_miktar).gt(0));
 
   const sutunlar = useMemo<SutunTanimi<SmmAsamaUrunu>[]>(
@@ -619,21 +622,25 @@ export default function SmmUretim() {
           </span>
         ),
       },
-      {
-        id: "excel",
-        accessorFn: (r) => (r.excel_birim === null ? -1 : Number(r.excel_birim)),
-        header: "Excel",
-        cell: (c) =>
-          c.row.original.excel_birim === null ? (
-            <span className="block text-right text-muted-foreground">—</span>
-          ) : (
-            <ParaHucresi
-              deger={c.row.original.excel_birim}
-              basamak={4}
-              className={cn(c.row.original.excel_farkli ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground")}
-            />
-          ),
-      },
+      ...(excelKiyasi
+        ? [
+            {
+              id: "excel",
+              accessorFn: (r: SmmAsamaUrunu) => (r.excel_birim === null ? -1 : Number(r.excel_birim)),
+              header: "Excel",
+              cell: (c: { row: { original: SmmAsamaUrunu } }) =>
+                c.row.original.excel_birim === null ? (
+                  <span className="block text-right text-muted-foreground">—</span>
+                ) : (
+                  <ParaHucresi
+                    deger={c.row.original.excel_birim}
+                    basamak={4}
+                    className={cn(c.row.original.excel_farkli ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground")}
+                  />
+                ),
+            } as SutunTanimi<SmmAsamaUrunu>,
+          ]
+        : []),
       {
         id: "toplam",
         accessorFn: (r) => Number(r.toplam),
@@ -641,7 +648,7 @@ export default function SmmUretim() {
         cell: (c) => <ParaHucresi deger={c.row.original.toplam} basamak={0} />,
       },
     ],
-    [asama],
+    [asama, excelKiyasi],
   );
 
   if (secim.bos) {
@@ -684,7 +691,8 @@ export default function SmmUretim() {
                 </span>
                 <span className="text-2xl font-semibold tabular-nums">{milyon(o.toplam)}</span>
                 <span className="text-xs text-muted-foreground">
-                  {o.uretilen_urun} ürün üretildi · Excel'le {o.excel.esit}/{o.excel.karsilastirilan} aynı
+                  {o.uretilen_urun} ürün üretildi ·{" "}
+                  {o.excel.karsilastirilan > 0 ? `Excel'le ${o.excel.esit}/${o.excel.karsilastirilan} aynı` : "Excel kıyası yok"}
                 </span>
               </button>
             </div>
@@ -753,10 +761,12 @@ export default function SmmUretim() {
           value={arama}
           onChange={(e) => setArama(e.target.value)}
         />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={yalnizFarkli} onChange={(e) => setYalnizFarkli(e.target.checked)} />
-          Yalnız Excel'den farklı olanlar
-        </label>
+        {excelKiyasi && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={yalnizFarkli} onChange={(e) => setYalnizFarkli(e.target.checked)} />
+            Yalnız Excel'den farklı olanlar
+          </label>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={yalnizUretilen} onChange={(e) => setYalnizUretilen(e.target.checked)} />
           Yalnız bu dönem üretilenler

@@ -3,13 +3,14 @@ import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { hataMetni, type ApiHatasi } from "@/api/istemci";
 import { useKiyasUrun } from "@/api/sorgular/kiyas";
-import type { BgAlanlar, BgAyristirma, BgDeger, BgReceteSatiri } from "@/api/tipler";
+import type { BgAlanlar, BgDeger, BgReceteSatiri } from "@/api/tipler";
 import { ParaHucresi } from "@/bilesenler/ParaHucresi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/bilesenler/ui/table";
 import { cn } from "@/lib/utils";
-import { D, paraBicimle } from "@/yardimcilar/para";
+import { paraBicimle } from "@/yardimcilar/para";
 import { degerMetni } from "./ayarlar/ParametreDiyalogu";
+import { Ayristirma } from "./kiyas/Ayristirma";
 import { FarkYuzdesi } from "./kiyas/FarkYuzdesi";
 
 const TOPLAM_ALANLARI: { alan: keyof BgAlanlar; etiket: string; pb?: string; basamak?: number }[] = [
@@ -64,41 +65,6 @@ function DegerSatiri({
         <FarkYuzdesi deger={v.fark_yuzde} />
       </TableCell>
     </TableRow>
-  );
-}
-
-/** Sapma kaynağı: yatay çubuklar (sıfırdan sağa artış, sola azalış), değer metni her zaman yanında. */
-function Ayristirma({ adimlar, toplam }: { adimlar: BgAyristirma[]; toplam: string | null }) {
-  const enBuyuk = adimlar.reduce((m, x) => (D(x.fark).abs().greaterThan(m) ? D(x.fark).abs() : m), D(0));
-  return (
-    <div className="flex flex-col gap-1.5">
-      <ul className="flex flex-col gap-1.5">
-        {adimlar.map((x) => {
-          const d = D(x.fark);
-          const oran = enBuyuk.isZero() ? 0 : d.abs().div(enBuyuk).times(50).toNumber();
-          return (
-            <li key={x.kaynak} className="grid grid-cols-[minmax(10rem,16rem)_minmax(0,1fr)_7rem] items-center gap-3 text-sm">
-              <span>{x.etiket}</span>
-              <span className="relative h-4" aria-hidden>
-                <span className="absolute inset-y-0 left-1/2 w-px bg-border" />
-                {oran > 0 && (
-                  <span
-                    className={cn("absolute inset-y-0.5 rounded-sm", d.isNegative() ? "right-1/2 bg-chart-2" : "left-1/2 bg-chart-1")}
-                    style={{ width: `${oran}%` }}
-                  />
-                )}
-              </span>
-              <ParaHucresi deger={x.fark} />
-            </li>
-          );
-        })}
-      </ul>
-      <div className="grid grid-cols-[minmax(10rem,16rem)_minmax(0,1fr)_7rem] gap-3 border-t pt-1.5 text-sm font-semibold">
-        <span>Toplam fark</span>
-        <span />
-        <ParaHucresi deger={toplam} />
-      </div>
-    </div>
   );
 }
 

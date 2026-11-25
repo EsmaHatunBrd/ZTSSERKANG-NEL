@@ -35,6 +35,15 @@ def _pdf_sayfa(icerik: bytes) -> int:
     return len(re.findall(rb"/Type\s*/Page\b", icerik))
 
 
+def _pdf_baslik(icerik: bytes) -> str | None:
+    """PDF bilgi sözlüğündeki /Title (fpdf2: <feff...> UTF-16BE onaltılı ya da (düz metin)) = tarayıcı sekmesindeki başlık."""
+    m_ = re.search(rb"/Title\s*<([0-9a-fA-F]+)>", icerik)
+    if m_:
+        return bytes.fromhex(m_.group(1).decode()).decode("utf-16")
+    m_ = re.search(rb"/Title\s*\(((?:\\.|[^\\)])*)\)", icerik)   # düz metin: parantez ve ters bölü kaçışlı
+    return re.sub(rb"\\(.)", rb"\1", m_.group(1)).decode("latin-1") if m_ else None
+
+
 def _kapak(ws) -> dict:
     """Kapak'taki etiket -> değer satırları (5. satırdan ilk boş satıra kadar)."""
     out, r = {}, 5
@@ -88,11 +97,13 @@ def test_fiyat_excel_sayfalar_ve_kapak(ortam, tum_kitap):
     assert len(kartlar) == len(hesaplanan) > 10
     assert len({x.casefold() for x in wb.sheetnames}) == len(wb.sheetnames) and all(len(x) <= 31 for x in wb.sheetnames)
     k = wb["Kapak"]
-    assert k["A1"].value == "Zeytursan" and k["A2"].value == "Fiyat Çalışması Onay Çıktısı"
+    assert k["A1"].value == "Zeytursan" and k["A2"].value == "Fiyat Çalışması Raporu"
     assert k["A3"].value == "TASLAK — çalışma kapatılmadı" and _kirmizi(k["A3"])
     b = _kapak(k)
     assert b["Durum"] == "TASLAK" and b["Kapatan"] == "—" and b["Çıktıyı alan"] == "deneme" and b["Hesap tarihi"] == f"{date.today():%d.%m.%Y}"
     assert b["Kapsam"].endswith(f"tüm ürünler ({len(hs.toplu_hesapla(s, sid))})") and b["Uygulama sürümü"]
+    assert b["Belge"] == "Fiyat Çalışması Raporu"
+    assert re.fullmatch(r"\d{2}\.\d{2}\.\d{4} \([0-9a-f]{7}\)|[0-9a-f]{7}|—", b["Uygulama sürümü"]), b["Uygulama sürümü"]
     # içindekiler köprüleri ve imza tablosu
     baglar = {c_.value: c_.hyperlink.location for row in k.iter_rows() for c_ in row if c_.hyperlink is not None}
     assert set(FIYAT_SABIT + ["Teklif Kapak", "Özet"]) <= set(baglar) and baglar["Parametreler"] == "'Parametreler'!A1"
@@ -164,7 +175,7 @@ def test_fiyat_alt_kume_kilitli_kesin_ve_pdf(ortam):
         r = c.post(f"{A}/onay-ciktisi/fiyat", json={"senaryo_id": sid, "tur": "pdf", "urunler": secim})
         assert r.status_code == 200, r.text
         assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF") and len(r.content) > 10_000
-        assert _pdf_sayfa(r.content) > 1
+        assert _pdf_sayfa(r.content) > 1 and _pdf_baslik(r.content) == "Fiyat Çalışması Raporu"
         assert re.search(r'filename="rapor-fiyat-2026-2027-.*\.pdf"', r.headers["content-disposition"])
     finally:
         ar.kilit_ac(s, sid, "onay testi bitti", "test")
@@ -202,7 +213,7 @@ def test_smm_excel_sayfalar_mutabakat_ve_kesin(istemci, oturum):  # noqa: F811
     assert wb.sheetnames == SMM_SAYFALARI
     o = so.smm_ozeti(oturum, did)
     b = _kapak(wb["Kapak"])
-    assert b["Belge"] == "Maliyet Muhasebesi Onay Çıktısı" and b["Dönem"] == "Eylül 2026" and b["Durum"] == "TASLAK"
+    assert b["Belge"] == "Maliyet Muhasebesi (SMM) Raporu" and b["Dönem"] == "Eylül 2026" and b["Durum"] == "TASLAK"
     assert wb["Kapak"]["A3"].value == "TASLAK — dönem kapatılmadı"
     kaynaklar = [row[1] for row in wb["Kapak"].iter_rows(values_only=True)]
     assert "09-2026 SMM.xlsx" in kaynaklar
@@ -249,6 +260,7 @@ def test_smm_pdf_ve_hatalar(istemci):  # noqa: F811
     r = istemci.post(f"{A}/onay-ciktisi/smm", json={"donem_id": did, "tur": "pdf"})
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF") and _pdf_sayfa(r.content) > 1
+    assert _pdf_baslik(r.content) == "Maliyet Muhasebesi (SMM) Raporu"   # PDF sekme başlığı (metadata Title)
     assert istemci.post(f"{A}/onay-ciktisi/smm", json={"donem_id": 9999, "tur": "pdf"}).status_code == 404
     assert istemci.post(f"{A}/onay-ciktisi/smm", json={"donem_id": did, "tur": "word"}).status_code == 422
     assert istemci.post(f"{A}/onay-ciktisi/smm", json={"donem_id": did}).status_code == 422
@@ -272,3 +284,28 @@ def test_izleyici_indirebilir_onbellek_bosalmaz(uygulama, oturum):  # noqa: F811
     assert load_workbook(BytesIO(r.content)).sheetnames[0] == "Teklif Kapak"
     assert izle.put(f"{A}/smm/donemler/{did}/ayarlar", json={"finansman": "1"}).status_code == 403   # yazma yine kapalı
     assert oturum.query(m.DegisiklikKaydi).filter_by(kullanici="izle").count() == 0
+
+
+def test_surum_tarih_ve_kisa_kod(tmp_path, monkeypatch):
+    """Kapaktaki sürüm: 'GG.AA.YYYY (abc1234)'; .git yoksa (paketten kurulum) çökmeden '—'."""
+    import zlib
+    from backend.servisler import onay_ciktisi_servisi as oc
+    git = tmp_path / ".git"
+    ozet = "5ee1527" + "0" * 33
+    (git / "refs" / "heads").mkdir(parents=True)
+    (git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (git / "refs" / "heads" / "main").write_text(ozet + "\n", encoding="utf-8")
+    govde = b"tree abc\nauthor A <a@b> 1763900000 +0300\ncommitter A <a@b> 1763900000 +0300\n\nmesaj\n"
+    nesne = git / "objects" / ozet[:2] / ozet[2:]
+    nesne.parent.mkdir(parents=True)
+    nesne.write_bytes(zlib.compress(b"commit %d\x00" % len(govde) + govde))
+    monkeypatch.setattr(oc, "PROJE", tmp_path)
+    assert oc.surum() == "23.11.2025 (5ee1527)"
+    nesne.unlink()   # paketlenmiş nesne: HEAD günlüğündeki geçiş zamanı kullanılır
+    (git / "logs").mkdir()
+    (git / "logs" / "HEAD").write_text(f"{'0' * 40} {ozet} A <a@b> 1763900000 +0300\tcommit: mesaj\n", encoding="utf-8")
+    assert oc.surum() == "23.11.2025 (5ee1527)"
+    (git / "logs" / "HEAD").unlink()
+    assert oc.surum() == "5ee1527"   # tarih okunamazsa yalnız kısa kod
+    monkeypatch.setattr(oc, "PROJE", tmp_path / "yok")
+    assert oc.surum() == "—"

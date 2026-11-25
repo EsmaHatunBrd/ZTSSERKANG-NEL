@@ -3,8 +3,11 @@ Salt okunur (kilit işlemi hariç). Tutarlar Decimal; çıktıda str."""
 from decimal import Decimal, InvalidOperation
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from fiyat_motoru.modeller import GiderOranlari, Malzeme as MotorMalzeme, Parametreler, UrunGirdisi
+from fiyat_motoru.para import SIFIR
 from ..depo import modeller as m
-from .donusum import zaman_iso
+from . import kiyas_servisi
+from .donusum import dataclass_coz, decimal_str, zaman_iso
 from .hatalar import BulunamadiHatasi, DogrulamaHatasi
 
 TOPLAM_ALANLARI = (("malzeme_toplami", "Malzeme toplamı"), ("direkt_iscilik_toplami", "Direkt işçilik"), ("gug_toplami", "GÜG"),
@@ -108,8 +111,48 @@ def kiyas(s: Session, hesap_a: int, hesap_b: int) -> dict:
         uyari = f"Farklı ürünler kıyaslanıyor: {ua.kod} ve {ub.kod}."
     elif ha.senaryo_id != hb.senaryo_id:
         uyari = "Farklı senaryolardan kayıtlar kıyaslanıyor."
+    ayristirma, toplam_fark, notu = farkin_kaynagi(ha, hb, ua.id == ub.id)
     return {"a": ozet(ha, ua), "b": ozet(hb, ub), "uyari": uyari, "toplamlar": _alan_satirlari(sa, sb, TOPLAM_ALANLARI),
-            "fiyatlar": _alan_satirlari(sa, sb, FIYAT_ALANLARI), "satirlar": satirlar}
+            "fiyatlar": _alan_satirlari(sa, sb, FIYAT_ALANLARI), "satirlar": satirlar,
+            "ayristirma": decimal_str(ayristirma) if ayristirma is not None else None,
+            "toplam_fark": str(toplam_fark) if toplam_fark is not None else None, "ayristirma_notu": notu}
+
+
+def snapshot_girdileri(gs: dict) -> tuple[UrunGirdisi, dict[str, MotorMalzeme], GiderOranlari, Parametreler]:
+    """Kayıtlı hesabın girdi anlık görüntüsünden motor girdileri: (ürün girdisi, malzeme kartları + fiyatlar, gider oranları, parametreler).
+    Malzeme sözlüğü yalnız o reçetede geçen ve fiyat listesinde olan malzemeleri içerir. Eksik bölüm KeyError."""
+    return (dataclass_coz(UrunGirdisi, gs["girdi"]), {k: dataclass_coz(MotorMalzeme, v) for k, v in (gs.get("malzemeler") or {}).items()},
+            dataclass_coz(GiderOranlari, gs["oranlar"]), dataclass_coz(Parametreler, gs["parametreler"]))
+
+
+AYRISTIRMA_YOK_FARKLI_URUN = "Farklı ürünlerin kayıtları kıyaslandığı için farkın kaynağı gösterilmez; kaynaklara bölme yalnız aynı ürünün iki kaydında yapılır."
+AYRISTIRMA_YOK_GIRDI = "Kayıtlardan birinde girdi bilgisi eksik ya da okunamıyor; farkın kaynağı hesaplanamadı."
+
+
+def farkin_kaynagi(ha: m.MaliyetHesabi, hb: m.MaliyetHesabi, ayni_urun: bool) -> tuple[list[dict] | None, Decimal | None, str | None]:
+    """Aynı ürünün iki kayıtlı hesabı arasındaki birim maliyet farkının (finansman dahil, TL) kaynaklara bölünmesi. Yöntem Bütçe vs
+    Gerçekleşen ile aynıdır (kiyas_servisi.ayristir_girdiler: fiyat -> reçete -> üretim -> gider -> kur -> enflasyon -> diğer), girdiler
+    kayıtların anlık görüntüsünden gelir; hiçbir şey yeniden okunmaz ya da kaydedilmez. Toplam fark = kayıtlı B - kayıtlı A. Anlık görüntüden
+    yeniden hesap kayıtlı sonuçtan farklı çıkarsa (kayıttan sonra hesap kuralı değişmiş olabilir) kalan "Diğer"e eklenir; böylece adımların
+    toplamı her zaman toplam farka eşittir. Dönüş: (adımlar | None, toplam fark | None, açıklama | None)."""
+    ma, mb = _d((ha.sonuc_snapshot or {}).get("finansman_dahil_maliyet_tl")), _d((hb.sonuc_snapshot or {}).get("finansman_dahil_maliyet_tl"))
+    toplam = (mb - ma) if ma is not None and mb is not None else None
+    if not ayni_urun:
+        return None, toplam, AYRISTIRMA_YOK_FARKLI_URUN
+    if toplam is None:
+        return None, None, AYRISTIRMA_YOK_GIRDI
+    try:
+        ga, malz_a, oa, pa = snapshot_girdileri(ha.girdi_snapshot or {})
+        gb, malz_b, ob, pb = snapshot_girdileri(hb.girdi_snapshot or {})
+        adimlar = kiyas_servisi.ayristir_girdiler(ga, malz_a, oa, pa, gb, {**malz_a, **malz_b}, ob, pb)
+    except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError):
+        return None, toplam, AYRISTIRMA_YOK_GIRDI
+    kalan = toplam - sum((x["fark"] for x in adimlar), SIFIR)
+    if kalan:
+        for x in adimlar:
+            if x["kaynak"] == "diger":
+                x["fark"] += kalan
+    return adimlar, toplam, None
 
 
 def kilitle(s: Session, senaryo_id: int, neden: str, kullanici: str = "sistem") -> m.Senaryo:

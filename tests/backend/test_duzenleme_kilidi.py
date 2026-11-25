@@ -18,7 +18,7 @@ def test_kilit_ac_gunluge_yazilir(istemci, oturum):
     g = istemci.get(f"{A}/gunluk", params={"senaryo": sid}).json()
     satir = next(x for x in g["kayitlar"] if x["id"] == f"degisiklik:{k.id}")
     assert satir["baslik"] == "Düzenleme kilidi açıldı" and satir["tur"] == "diger"
-    assert satir["kullanici"] == "esma" and satir["senaryo_id"] == sid and "/fiyatlar" in (satir["yeni"] or "")
+    assert satir["kullanici"] == "esma" and satir["senaryo_id"] == sid and satir["yeni"] == "Sayfa: Malzeme Fiyatları"   # adres yolu değil okunur sayfa adı
 
 
 def test_baska_senaryonun_gunlugunde_gorunmez_senaryosuz_her_yerde_gorunur(istemci):

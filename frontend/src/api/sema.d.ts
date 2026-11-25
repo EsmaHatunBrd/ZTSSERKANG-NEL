@@ -3906,6 +3906,16 @@ export interface components {
             esik_alti: number;
             /** Hatali */
             hatali: number;
+            /**
+             * Yillik Etki Toplam
+             * @default 0
+             */
+            yillik_etki_toplam: string;
+            /**
+             * Adetsiz Urun
+             * @default 0
+             */
+            adetsiz_urun: number;
         };
         /** AnalizSatiri */
         AnalizSatiri: {
@@ -3935,6 +3945,10 @@ export interface components {
             mevcut_fiyatla_kar: string | null;
             /** Esik Alti */
             esik_alti: boolean;
+            /** Yillik Adet */
+            yillik_adet?: string | null;
+            /** Yillik Etki */
+            yillik_etki?: string | null;
         };
         /** ArsivAgaci */
         ArsivAgaci: {
@@ -3987,6 +4001,12 @@ export interface components {
             fiyatlar: components["schemas"]["KiyasAlani"][];
             /** Satirlar */
             satirlar: components["schemas"]["KiyasSatiri"][];
+            /** Ayristirma */
+            ayristirma?: components["schemas"]["BgKiyasAyristirma"][] | null;
+            /** Toplam Fark */
+            toplam_fark?: string | null;
+            /** Ayristirma Notu */
+            ayristirma_notu?: string | null;
         };
         /** ArsivSenaryo */
         ArsivSenaryo: {
@@ -8861,6 +8881,8 @@ export interface components {
             etiket_sn?: number | string | null;
             /** Etiket Adam Sn */
             etiket_adam_sn?: number | string | null;
+            /** Neden */
+            neden?: string | null;
         };
         /** SmmSureListesi */
         SmmSureListesi: {
@@ -17743,7 +17765,9 @@ export interface operations {
     };
     sure_sil_api_v1_smm_sureler__sure_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                neden?: string | null;
+            };
             header?: {
                 "x-kullanici"?: string | null;
             };

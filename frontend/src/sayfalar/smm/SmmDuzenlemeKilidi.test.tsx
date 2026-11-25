@@ -333,6 +333,8 @@ describe("SMM düzenleme kilidi", () => {
     expect(screen.getByRole("button", { name: /Satır ekle/ })).toBeDisabled();
     await duzenlemeyiAc();
     expect(screen.getByRole("button", { name: "Düzenle — 03-1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sil — 03-1" })).toBeDisabled(); // neden girilmeden silinemez
+    await userEvent.type(screen.getByLabelText(/^Neden/), "Deneme");
     expect(screen.getByRole("button", { name: "Sil — 03-1" })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Satır ekle/ })).toBeEnabled();
   });

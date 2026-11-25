@@ -171,7 +171,7 @@ export type SureGirdisi = Partial<
     | "etiket_adam_sn",
     string | null
   >
->;
+> & { neden?: string };
 
 export function useSmmSureDuzenle(donemId: number | null) {
   const qc = useQueryClient();
@@ -188,7 +188,8 @@ export function useSmmSureDuzenle(donemId: number | null) {
       onSuccess: bitti,
     }),
     sil: useMutation({
-      mutationFn: (id: number) => cagir(api.DELETE("/api/v1/smm/sureler/{sure_id}", { params: { path: { sure_id: id } } })),
+      mutationFn: ({ id, neden }: { id: number; neden: string }) =>
+        cagir(api.DELETE("/api/v1/smm/sureler/{sure_id}", { params: { path: { sure_id: id }, query: { neden } } })),
       onSuccess: bitti,
     }),
   };

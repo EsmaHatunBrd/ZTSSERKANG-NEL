@@ -225,8 +225,8 @@ def sure_guncelle(s: OturumDep, sure_id: int, g: SmmSureGiris, k: str = Depends(
 
 
 @router.delete("/smm/sureler/{sure_id}", status_code=204, response_class=Response, responses=HATA_404_422)
-def sure_sil(s: OturumDep, sure_id: int, k: str = Depends(kullanici_ver)):
-    sa.sure_sil(s, sure_id, k)
+def sure_sil(s: OturumDep, sure_id: int, neden: str | None = Query(None, max_length=300), k: str = Depends(kullanici_ver)):
+    sa.sure_sil(s, sure_id, k, neden)
     return Response(status_code=204)
 
 

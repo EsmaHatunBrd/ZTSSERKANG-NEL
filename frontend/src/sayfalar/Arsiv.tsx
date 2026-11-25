@@ -15,6 +15,7 @@ import { Input } from "@/bilesenler/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/bilesenler/ui/table";
 import { cn } from "@/lib/utils";
 import { goster } from "@/yardimcilar/tarih";
+import { Ayristirma } from "./kiyas/Ayristirma";
 
 const BOYUT = 50;
 const TUR_ADI: Record<string, string> = { fiyat_calismasi: "Fiyat çalışması", gerceklesen: "Gerçekleşen" };
@@ -111,6 +112,21 @@ function KiyasKarti({ a, b, onKapat }: { a: number; b: number; onKapat: () => vo
               </div>
             ))}
           </div>
+          <section aria-label="Farkın kaynağı" className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">Farkın kaynağı</h3>
+            {k.ayristirma ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  Birim maliyetteki (TL, finansman dahil) B − A farkı, iki kaydın o günkü girdileriyle adım adım bölünür: önce malzeme
+                  fiyatları, sonra reçete, üretim bilgileri, giderler, kurlar, enflasyon ve diğer parametreler değiştirilir. Kaynakların
+                  toplamı farka eşittir.
+                </p>
+                <Ayristirma adimlar={k.ayristirma} toplam={k.toplam_fark ?? null} />
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">{k.ayristirma_notu ?? "Farkın kaynağı hesaplanamadı."}</p>
+            )}
+          </section>
           <KiyasTablosu baslik="Toplamlar" satirlar={k.toplamlar} />
           <KiyasTablosu baslik="Fiyatlar" satirlar={k.fiyatlar} />
           <section aria-label="Malzeme satırları" className="flex flex-col gap-1">

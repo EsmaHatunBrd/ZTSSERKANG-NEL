@@ -496,3 +496,121 @@ def test_hata_mesajlari_okunur(veri):
     with pytest.raises(BulunamadiHatasi) as e:
         hs.urun_getir(oturum, "YOK-1")
     assert e.value.mesaj == "YOK-1 kodlu ürün bulunamadı."
+
+
+# ------------------------------------------------------------------ ekran denemesi bulgusu 4: günlükte ham değer kalmaz
+# Her DegisiklikKaydi yazıcısının (tablo, işlem, eski, yeni) biçimi; yazıcılar: aile, arsiv, fiyat, gider, kimlik, liste, recete_aktarim,
+# satis, senaryo, smm_*, stok_devri, teklif, yukleme_guvenligi, tohum, duzenleme_kilidi.
+_HAM_ORNEKLER = [
+    ("kullanici", "ekle", None, {"kullanici_adi": "satinalma1", "ad": "Ayşe Örnek", "rol": "satin_alma"}),
+    ("kullanici", "guncelle", {"ad": "A", "rol": "izleyici", "aktif": True}, {"ad": "A", "rol": "genel_direktor", "aktif": False}),
+    ("kullanici", "sifre_degistir", None, {}),
+    ("kullanici", "sifre_sifirla", None, {}),
+    ("duzenleme_kilidi", "kilit_ac", None, {"sayfa": "fiyatlar", "senaryo_id": None}),
+    ("duzenleme_kilidi", "kilit_ac", None, {"sayfa": "/urunler/03.99.008", "senaryo_id": None}),
+    ("duzenleme_kilidi", "kilit_ac", None, {"sayfa": "/smm/uretim", "senaryo_id": None}),
+    ("urun", "aile_degistir", {"aile": "A1", "aile_ad": "Aile bir"}, {"aile": "A2", "aile_ad": "Aile iki"}),
+    ("urun", "kod_degistir", {"kod": "T1"}, {"kod": "T2"}),
+    ("urun", "geri_al_pasif", {"aktif": True}, {"aktif": False}),
+    ("urun", "geri_al_sil", {"kod": "T3", "ad": "Ürün üç"}, None),
+    ("urun", "marka_turet", None, {"marka": "Berrak", "doldurulan": 12}),
+    ("senaryo", "kilitle", {"kilitli": False}, {"kilitli": True, "_neden": "kapanış"}),
+    ("senaryo", "guncelle", {"sezon_ad": "2025", "ad": "Eski", "aciklama": None}, {"sezon_ad": "2026", "ad": "Yeni", "aciklama": "not", "_neden": "ad"}),
+    ("senaryo", "sil", None, {"ad": "Silinen", "sezon_ad": "2026", "tur": "fiyat_calismasi", "aciklama": None, "silinen_satir": 40,
+                              "yedek": "yedek-1.db", "ayrinti": {"recete": 3, "malzeme_fiyati": 5}}),
+    ("senaryo", "geri_al_tamamla", {"silinen": {"recete": 3, "malzeme_fiyati": 5}}, None),
+    ("malzeme", "guncelle", {"ad": "Kavanoz", "tip": "AMB", "birim": "AD"}, {"ad": "Kavanoz 2", "tip": "AMB", "birim": "AD"}),
+    ("malzeme", "geri_al", {"ad": "X", "tip": "HAM", "birim": "KG", "para_birimi": "TL", "zs": "Z"},
+     {"ad": "Y", "tip": "HAM", "birim": "KG", "para_birimi": "USD", "zs": "S"}),
+    ("malzeme_fiyati", "geri_al_sil", {"malzeme_id": 1, "senaryo_id": 1, "fiyat": "6.123456789", "para_birimi": "TL",
+                                       "gecerlilik_basi": "2026-07-01", "kaynak": "import"}, None),
+    ("gider_havuzu", "geri_al", {"ad": "Pazarlama", "toplam_tutar": "1000.123456", "baz_tipi": "adet", "baz_miktar": None, "taban_tutar": None,
+                                 "carpanlar": None, "anahtarlar": [["Kavanoz", "0.55", "1"], ["Teneke", "0.45", "1"]]},
+     {"ad": "Pazarlama", "toplam_tutar": "2000", "baz_tipi": "kg", "baz_miktar": "5", "taban_tutar": None, "carpanlar": None, "anahtarlar": []}),
+    ("ambalaj_sinifi", "geri_al", [["370 ml", "370", "100", "0.5"]], [["720 ml", "720", "50", "1"]]),
+    ("uretim_kapasitesi", "geri_al_sil", {"urun_ad": "Test", "net_kapasite": "100", "net_sure": "10.123456", "toplam_kapasite": "200",
+                                          "toplam_sure": "20", "hedef_uretim": "150", "ortalama_isci": "12"}, None),
+    ("recete", "dosyadan_aktar", None, {"_neden": "dosya", "sayfa": "Recete Sayfasi", "versiyon": 2, "satir": 14}),
+    ("recete", "geri_al_sil", {"urun_id": 1, "versiyon": 2, "satir": 14}, None),
+    ("stok_devri", "guncelle", {"urun_kodu": "TEST", "senaryo_id": None, "adet": "10", "birim_maliyet": "30.813880873"},
+     {"urun_kodu": "TEST", "senaryo_id": None, "adet": "12", "birim_maliyet": "31.5", "_neden": "sayım"}),
+    ("liste_fiyati", "guncelle", {"pazar": "yurtici", "liste_fiyati": "6.4", "birim_maliyet": "4.1234567", "bolen": "0.63", "ornek": False},
+     {"urun_kodu": "TEST", "yil": 2026, "pazar": "yurtici", "liste_fiyati": "7.36", "birim_maliyet": "4.5", "bolen": "0.63", "ornek": False}),
+    ("liste_fiyati", "ornek_uret", None, {"yazilan": 4}),
+    ("satis_gecmisi", "geri_al", {"silinen": 7}, None),
+    ("parametre", "yeniden_adlandir", {"anahtar": "liste_bolen"}, {"anahtar": "liste_bolen_yurtici", "tasinan_deger": 3}),
+    ("yukleme_yedegi", "geri_al", None, {"alan": "satin_alma", "kapsam": "1", "ozet": "312 fiyat", "kaynak_dosya": "fiyatlar.xlsx"}),
+    ("smm_donem", "ekle", None, {"donem": "Ekim 2026", "devir": "Eylül 2026", "devir_kalem": 40, "devir_tutar": "123456.789123"}),
+    ("smm_donem", "devir_yenile", {"dbs_tutar": "100.5", "kalemler": {"K1": "1"}},
+     {"donem": "Ekim 2026", "onceki": "Eylül 2026", "neden": "düzeltme", "guncellenen": 3, "eklenen": 1, "elle_kalem": 0, "elle_ez": False,
+      "dbs_tutar": "120.25"}),
+    ("smm_donem", "recete_kaynagi", {"kaynak": "excel"}, {"kaynak": "ana"}),
+    ("smm_donem", "dagitim", {"20_stok": "100.123456", "anahtarlar": {"20": "uretim"}},
+     {"20_stok": "200.5", "40_gug": "50", "anahtarlar": {"20": "dolum_adam_sn", "40_gug": "etiket_sn"}}),
+    ("smm_donem", "asama_elle", {"asama": 40, "kod": "M1", "malzeme": None, "iscilik": "1.123456"},
+     {"asama": 40, "kod": "M1", "malzeme": "2.5", "iscilik": None}),
+    ("smm_donem", "sure_ekle", None, {"kod": "M1", "mamul_kod": "M1", "ad": "Mamul", "vardiya_uretim": "1000", "dolum_isci": "4",
+                                      "dolum_sn": "1.234567", "dolum_adam_sn": "5", "etiket_sn": "1", "etiket_adam_sn": "2", "etiket_isci": "3"}),
+    ("smm_donem", "sure_guncelle", {"kod": "M1", "dolum_sn": "1"}, {"kod": "M1", "dolum_sn": "2"}),
+    ("smm_donem", "sure_sil", {"kod": "M1", "ad": "Mamul"}, None),
+    ("smm_donem", "musavir_sablonu", None, {"donem": "Ekim 2026", "dosya": "musavir.xlsx", "boyut": 123456}),
+    ("smm_donem", "toplu_yukle", None, {"donem": "Ekim 2026", "dosya": "smm.xlsx", "kalem": 300, "recete_satiri": 900, "uzerine_yazildi": True,
+                                        "sorunlu": 2}),
+    ("smm_donem", "yukleme_geri_al", None, {"donem": "Ekim 2026", "geri_alinan": "300 kalem", "dosya": "smm.xlsx", "donem_silindi": False}),
+    ("smm_donem", "veri_yukle", None, {"donem": "Ekim 2026", "kaynak": "Sayım", "dosya": "sayim.xlsx", "satir": 30, "elle_silinen": 1}),
+    ("smm_donem", "ayar_guncelle", {"finansman": "0", "gider_720": None, "gider_730": "10"}, {"finansman": "1500.5", "gider_720": "200", "gider_730": "10"}),
+    ("smm_donem", "kilitle", None, {"donem": "Ekim 2026", "zorla": True, "eksikler": ["Sayım yüklenmedi"]}),
+    ("smm_donem", "sil", {"donem": "Ekim 2026", "kaynak_dosya": "smm.xlsx"}, None),
+    ("smm_mizan", "guncelle", {"hesap": "720", "ad": "Direkt İşçilik", "bakiye": "100.123456"},
+     {"hesap": "720", "ad": "Direkt İşçilik", "bakiye": "200", "_neden": "düzeltme", "_mizan": "Gider mizanı", "_hesap": "720", "_donem": "Ekim 2026"}),
+    ("smm_kalem", "guncelle", {"sayim_miktar": "10", "mizan_kodu": "150"},
+     {"sayim_miktar": "12.5", "mizan_kodu": "151", "_neden": "sayım", "_kod": "K1", "_donem": "Ekim 2026"}),
+    ("smm_recete", "toplu_yukle", {"urun": 10}, {"dosya": "canias.xlsx", "urun": 12, "satir": 300, "eklenen": 2, "kalkan": 0, "degisen": 3,
+                                                 "korunan_elle": 1}),
+    ("smm_recete", "yukleme_geri_al", None, {"geri_alinan": "12 ürün", "dosya": "canias.xlsx", "urun": 12}),
+    ("smm_recete", "satir_guncelle", {"kod": "M1", "malzeme": "H1", "miktar": "1.1234567"}, {"kod": "M1", "miktar": "2"}),
+    ("smm_recete", "alternatif_kopyala", None, {"kod": "M1", "kaynak": "A", "yeni": "B", "satir": 4}),
+    ("smm_recete", "asama", {"kod": "M1", "asama": "40"}, {"kod": "M1", "asama": "50"}),
+    ("smm_recete", "canias_don", None, {"kod": "M1", "satir": 4}),
+]
+_HAM_KALIPLAR = [
+    (r"_id\b", "kimlik alanı"), (r"\bNone\b", "None"), (r"\{", "sözlük"), (r"\[\[", "liste dökümü"),
+    (r"\b[a-z]+_[a-z_]+\b", "alt çizgili küçük harf anahtar"), (r"\d[.,]\d{5,}\b", "5+ haneli ondalık"),
+]
+
+
+def _ham_degerler(metin: str | None) -> list[str]:
+    import re
+    return [ad for kalip, ad in _HAM_KALIPLAR if metin and re.search(kalip, metin)]
+
+
+def test_gunlukte_ham_deger_kalmaz(veri):
+    """Bütün DegisiklikKaydi tablo/işlem türleri ve diğer kaynaklar (parametre, metin, fire, reçete...): başlık, eski ve yeni okunur Türkçe."""
+    c, oturum, sid, _ = veri
+    from backend.servisler import gunluk_servisi as gl
+    for tablo, islem, eski, yeni in _HAM_ORNEKLER:
+        oturum.add(m.DegisiklikKaydi(tablo=tablo, kayit_id=sid if tablo in ("senaryo", "ambalaj_sinifi") else 1, islem=islem, eski=eski, yeni=yeni,
+                                     kullanici="esma"))
+    oturum.flush()
+    assert c.post(f"{A}/duzenleme-kilidi/ac", json={"sayfa": "/parametreler", "senaryo_id": sid}).status_code == 201
+    kayitlar, _ = gl.liste(oturum, gl.Suzgec(), boyut=10000)
+    sorunlar = [(x["baslik"], alan, x[alan], h) for x in kayitlar for alan in ("baslik", "eski", "yeni") if (h := _ham_degerler(x[alan]))]
+    assert not sorunlar, "\n".join(map(str, sorunlar))
+    basliklar = {x["baslik"] for x in kayitlar}
+    assert {"Metin parametresi: Satış fiyatı notu", "Son yükleme geri alındı (Satın alma fiyatları)", "Fire kuralı: Malzeme KAV"} <= basliklar
+    yeni = [x["yeni"] or "" for x in kayitlar]
+    assert "Kullanıcı adı: satinalma1; Ad: Ayşe Örnek; Rol: Satın alma" in yeni
+    assert {"Sayfa: Malzeme Fiyatları", "Sayfa: Ürün Maliyeti · 03.99.008", "Sayfa: SMM · Üretim Maliyeti", "Sayfa: Parametreler"} <= set(yeni)
+    assert any("Dağıtım anahtarları: 20 · İşçilik + GÜG: Üretim × dolum adam-sn, 40 · GÜG: Üretim × etiket sn" in y for y in yeni)
+    assert any(y.startswith("Parametre: Berrak yurtiçi liste fiyatı böleni") for y in yeni)
+    eski = [x["eski"] or "" for x in kayitlar]
+    assert "Silinen: Reçete 3, Malzeme fiyatı 5" in eski and "Rol: İzleyici; Aktif: Evet" in eski
+    assert "Kaynak: Excel'deki reçete" in eski
+
+
+def test_sayfa_adi():
+    from backend.servisler.gunluk_servisi import sayfa_adi
+    assert sayfa_adi("fiyatlar") == "Malzeme Fiyatları"
+    assert sayfa_adi("/urunler/03.99.008") == "Ürün Maliyeti · 03.99.008"
+    assert sayfa_adi("/smm/urun/M1?donem=3") == "SMM · Ürün maliyet kartı · M1"
+    assert sayfa_adi("/") == "Ana Sayfa" and sayfa_adi("/bilinmeyen/yol") == "/bilinmeyen/yol"

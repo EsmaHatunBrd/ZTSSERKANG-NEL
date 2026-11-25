@@ -1,0 +1,36 @@
+TUTTU  · 1 stok kalemi 99.10.001 sayım 48290.5 → 43461.450 kaydedildi · HTTP 200 
+TUTTU  · 1 kalemin sarf tutarı farkı = sayım farkı × ortalama fiyat · ekran 89337.42 · beklenen 89337.42
+TUTTU  · 1 kalemin dönem sonu stok farkı = −aynı tutar · ekran -89337.42 · beklenen -89337.42
+TUTTU  · 1 Stok sayfası toplam sarf farkı · ekran 89337.42 · beklenen 89337.42
+TUTTU  · 1 SMM özeti ilk madde farkı · ekran 89337.42 · beklenen 89337.42
+TUTTU  · 1 Üretim Maliyeti toplam farkı ile özetteki üretim maliyeti farkı aynı yönde ve tutarlı · ekran 89337.42 · beklenen 89337.42
+TUTTU  · 1 günlükte sayım düzeltmesi nedeniyle · SMM stok kalemi güncellendi · Sayım miktarı: 48.290,50 → Sayım miktarı: 43.461,45 · neden: Sayım düzeltmesi denemesi
+TUTTU  · 1 eski sayım yazılınca her şey eski haline döndü · her şey eski haline döndü
+TUTTU  · 2 yeni stok kalemi açıldı · HTTP 201 
+TUTTU  · 2 yeni kalem Stok sayfasında
+TUTTU  · 2 yeni kalemin sarf tutarı = 60 × 10 TL · ekran 600.00 · beklenen 600.00
+TUTTU  · 2 SMM özeti ilk madde 600 TL arttı · ekran 600.00 · beklenen 600.00
+TUTTU  · 2 aynı kodla ikinci kalem reddedildi (409) · 99.99.901 kodu bu dönemde zaten var.
+TUTTU  · 2 kalem sıfırlanınca toplamlar eski haline döndü · her şey eski haline döndü
+TUTTU  · 3 gider mizanı 720 +100.000 TL kaydedildi · HTTP 200 
+TUTTU  · 3 Gider dağıtımı: 720 mizan tutarı +100.000 · ekran 100000.00 · beklenen 100000.00
+BİLGİ   · 3 720 dağıtılan: 296000.00 → 296000.00 · SMM: 15158553.39 → 15258553.39
+TUTTU  · 3 günlükte mizan düzeltmesi nedeniyle · SMM mizan satırı güncellendi · Bakiye: 520.000,00 TL → Bakiye: 620.000,00 TL · neden: 720 düzeltme denemesi
+TUTTU  · 3 eski bakiye yazılınca her şey eski haline döndü · her şey eski haline döndü
+TUTTU  · 4 stok mizanına elle satır eklendi · HTTP 201 
+TUTTU  · 4 eklenen satır mizanda ve 'elle' sayılıyor · elle: 1
+TUTTU  · 4 elle satır silindi · HTTP 200
+TUTTU  · 4 sonrası her şey eski haline döndü · her şey eski haline döndü
+TUTTU  · 5 üretim süresi (03.99.001) dolum sn 1.5 → ×2 kaydedildi · HTTP 200 
+TUTTU  · 5 dağıtılan işçilik toplamı süre değişince korunur (yalnız ürünler arası pay değişir) · ekran 296000.00 · beklenen 296000.00
+BİLGİ   · 5 üretim kayıt sayısı 5; SMM 15158553.39 → 15158553.40
+TUTTU  · 5 eski süre yazılınca her şey eski haline döndü · her şey eski haline döndü
+TUTTU  · 5 yeni üretim süresi eklendi · HTTP 201 
+TUTTU  · 5 eklenen süre silindi · HTTP 204 
+TUTTU  · 5 sonrası her şey eski haline döndü · her şey eski haline döndü
+TUTTU  · 6 kilitli dönemde stok düzeltmesi reddedildi · Ekim 2026 dönemi kilitli; değişiklik için önce kilidi açın
+TUTTU  · 6 kilitli dönemde mizan düzeltmesi reddedildi · Ekim 2026 dönemi kilitli; değişiklik için önce kilidi açın
+TUTTU  · 6 kilit Genel Direktör tarafından açıldı · HTTP 200 
+TUTTU  · SON: dönem başlangıçtaki haliyle aynı · her şey eski haline döndü
+
+TOPLAM: 32 / 32

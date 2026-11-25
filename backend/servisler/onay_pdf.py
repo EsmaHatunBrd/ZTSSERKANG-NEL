@@ -107,7 +107,7 @@ class _Pdf(FPDF):
         self.set_margins(10, UST, 10)
         self.set_title(c.belge)
         self.set_author("Zeytursan")
-        self.set_creator(f"Fiyat Çalışması uygulaması ({c.surum})")
+        self.set_creator("Fiyat Çalışması uygulaması" + (f" ({c.surum})" if c.surum and c.surum != "—" else ""))
 
     def header(self):
         if not self.c.kesin:   # filigran

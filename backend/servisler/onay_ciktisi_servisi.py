@@ -17,7 +17,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from importlib import metadata
 from io import BytesIO
 from pathlib import Path
 
@@ -35,7 +34,7 @@ from .smm_asama_servisi import _Baglam, uretim_maliyeti
 
 PROJE = Path(__file__).resolve().parents[2]
 SIRKET = "Zeytursan"
-BELGE = {"fiyat": "Fiyat Çalışması Onay Çıktısı", "smm": "Maliyet Muhasebesi Onay Çıktısı"}
+BELGE = {"fiyat": "Fiyat Çalışması Raporu", "smm": "Maliyet Muhasebesi (SMM) Raporu"}   # ekrandaki adı "Rapor"
 B_TUTAR, B_FIYAT, B_ORAN, B_ADET = "#,##0.00", "#,##0.0000", "0.00%", "#,##0"
 BICIM = {"tutar": B_TUTAR, "fiyat": B_FIYAT, "miktar": B_TUTAR, "oran": B_ORAN, "adet": B_ADET}
 KIRMIZI, YESIL = "C00000", "1E6B34"
@@ -149,27 +148,70 @@ def _tarih_tr(t: date | None) -> str | None:
     return None if t is None else f"{t:%d.%m.%Y}"
 
 
+def _git_hash(git: Path) -> str | None:
+    """HEAD'in tam commit özeti (.git dosyalarından okunur; git komutu çalıştırılmaz)."""
+    bas = (git / "HEAD").read_text(encoding="utf-8").strip()
+    if not bas.startswith("ref:"):
+        return bas if len(bas) >= 7 else None
+    ref = bas.split(" ", 1)[1].strip()
+    if (git / ref).is_file():
+        return (git / ref).read_text(encoding="utf-8").strip()
+    paket = git / "packed-refs"
+    if paket.is_file():
+        for satir in paket.read_text(encoding="utf-8").splitlines():
+            if satir.endswith(" " + ref):
+                return satir.split(" ", 1)[0]
+    return None
+
+
+def _zaman_damgasi(satir: str) -> date | None:
+    """'... <eposta> 1732345678 +0300' -> o saat dilimindeki takvim günü."""
+    parca = satir.rsplit(" ", 2)
+    if len(parca) != 3 or not parca[1].isdigit() or len(parca[2]) != 5:
+        return None
+    dk = int(parca[2][1:3]) * 60 + int(parca[2][3:])
+    dilim = timezone(timedelta(minutes=-dk if parca[2][0] == "-" else dk))
+    return datetime.fromtimestamp(int(parca[1]), dilim).date()
+
+
+def _git_tarihi(git: Path, ozet: str) -> date | None:
+    """Commit tarihi: gevşek nesneden (committer satırı); nesne paketlenmişse HEAD günlüğünde o commit'e geçiş zamanı."""
+    import zlib
+    nesne = git / "objects" / ozet[:2] / ozet[2:]
+    if nesne.is_file():
+        try:
+            govde = zlib.decompress(nesne.read_bytes()).decode("utf-8", "replace")
+        except zlib.error:
+            govde = ""
+        for satir in govde.split("\x00", 1)[-1].splitlines():
+            if satir.startswith("committer "):
+                return _zaman_damgasi(satir)
+            if not satir:
+                break
+    gunluk = git / "logs" / "HEAD"
+    if gunluk.is_file():
+        for satir in reversed(gunluk.read_text(encoding="utf-8", errors="replace").splitlines()):
+            alanlar = satir.split(" ", 2)
+            if len(alanlar) == 3 and alanlar[1] == ozet:
+                return _zaman_damgasi(satir.split("\t", 1)[0])
+    return None
+
+
 def surum() -> str:
-    """Uygulama sürümü: git kısa özeti (.git dosyalarından okunur; git komutu çalıştırılmaz), okunamazsa paket sürümü."""
+    """Uygulama sürümü: commit tarihi + kısa özet ('23.11.2026 (5ee1527)'); tarih okunamazsa yalnız kısa özet.
+    Proje klasöründe .git yoksa (paketten kurulum) ya da okunamazsa '—'. Git komutu çalıştırılmaz; hiçbir durumda hata fırlatmaz."""
     try:
         git = PROJE / ".git"
-        bas = (git / "HEAD").read_text(encoding="utf-8").strip()
-        if bas.startswith("ref:"):
-            ref = bas.split(" ", 1)[1].strip()
-            yol = git / ref
-            if yol.is_file():
-                return yol.read_text(encoding="utf-8").strip()[:7]
-            for satir in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
-                if satir.endswith(" " + ref):
-                    return satir.split(" ", 1)[0][:7]
-        elif len(bas) >= 7:
-            return bas[:7]
-    except OSError:
-        pass
-    try:
-        return "sürüm " + metadata.version("fiyat-motoru")
-    except metadata.PackageNotFoundError:
-        return "bilinmiyor"
+        ozet = _git_hash(git)
+        if not ozet:
+            return "—"
+        try:
+            tarih = _git_tarihi(git, ozet)
+        except (OSError, ValueError):
+            tarih = None
+        return f"{tarih:%d.%m.%Y} ({ozet[:7]})" if tarih else ozet[:7]
+    except (OSError, ValueError):
+        return "—"
 
 
 def _genislik(tur: str, deger) -> int:

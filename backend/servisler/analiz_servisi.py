@@ -66,14 +66,18 @@ def _varsayimli_hesap(s: Session, sen: m.Senaryo, kodlar: list[str], fiyat_carpa
 
 
 def _satirlar(s: Session, sen: m.Senaryo, sonuclar: dict, esik: Decimal) -> tuple[list[dict], dict]:
+    """Ürün başına önce/sonra maliyet ve fark. Yıllık etki = fark TL x yıllık adet (`yillik_adetler`: geçen yılın satış adedi, kur riskiyle
+    aynı kaynak); adedi olmayan üründe null, toplama girmez (`adetsiz_urun` sayılır)."""
     urunler = {u.kod: u for u in s.scalars(select(m.Urun).where(m.Urun.kod.in_(list(sonuclar))))}
+    adetler = yillik_adetler(s, sen, list(urunler.values()))
     satirlar, farklar = [], []
     for kod, c in sonuclar.items():
         u = urunler[kod]
+        adet = adetler.get(kod)
         if isinstance(c, Exception):
             satirlar.append({"kod": kod, "ad": u.ad, "hat": u.hat, "hata": str(getattr(c, "mesaj", None) or c), "maliyet_once": None, "maliyet_sonra": None,
                              "fark_tl": None, "fark_yuzde": None, "satis_once": None, "satis_sonra": None, "kar_orani": None, "mevcut_fiyatla_kar": None,
-                             "esik_alti": False})
+                             "esik_alti": False, "yillik_adet": adet, "yillik_etki": None})
             continue
         once, sonra = c
         mo, ms = once.sonuc.finansman_dahil_maliyet_tl, sonra.sonuc.finansman_dahil_maliyet_tl
@@ -85,12 +89,15 @@ def _satirlar(s: Session, sen: m.Senaryo, sonuclar: dict, esik: Decimal) -> tupl
         satirlar.append({"kod": kod, "ad": u.ad, "hat": u.hat, "hata": None, "maliyet_once": mo, "maliyet_sonra": ms, "fark_tl": ms - mo,
                          "fark_yuzde": fy, "satis_once": satis, "satis_sonra": sonra.sonuc.satis_fiyati_tl,
                          "kar_orani": once.parametreler.satis_kar_orani, "mevcut_fiyatla_kar": kar_mevcut,
-                         "esik_alti": kar_mevcut is not None and kar_mevcut < esik})
+                         "esik_alti": kar_mevcut is not None and kar_mevcut < esik,
+                         "yillik_adet": adet, "yillik_etki": (ms - mo) * adet if adet is not None else None})
     satirlar.sort(key=lambda r: (r["fark_yuzde"] is None, -(r["fark_yuzde"] or SIFIR)))
     ozet = {"urun_sayisi": len(satirlar), "etkilenen": sum(1 for f in farklar if f != 0),
             "ort_fark_yuzde": sum(farklar, SIFIR) / len(farklar) if farklar else None,
             "en_yuksek_fark_yuzde": max(farklar) if farklar else None, "esik_alti": sum(1 for r in satirlar if r["esik_alti"]),
-            "hatali": sum(1 for r in satirlar if r["hata"])}
+            "hatali": sum(1 for r in satirlar if r["hata"]),
+            "yillik_etki_toplam": sum((r["yillik_etki"] for r in satirlar if r["yillik_etki"] is not None), SIFIR),
+            "adetsiz_urun": sum(1 for r in satirlar if r["hata"] is None and r["yillik_adet"] is None)}
     return satirlar, ozet
 
 
@@ -167,24 +174,81 @@ def fiyat_sapmasi(s: Session, senaryo_id: int, kod: str, yeni: Decimal, para_bir
     return decimal_str({"eski_fiyat": eski.fiyat, "yeni_fiyat": Decimal(yeni), "para_birimi": pb, "oran": oran, "esik": esik})
 
 
-def eksik_fiyat_etkisi(s: Session, senaryo_id: int, urunler: list[tuple[str, object, set[str]]]) -> list[dict]:
-    """Fiyatı 0 ya da hiç olmayan malzemelerden etkilenen ürünler: kaç satır, hangi malzemeler ve (başka bir çalışmada TL fiyatı biliniyorsa)
-    en az kaç TL eksik. `urunler`: (ürün kodu, HesapCiktisi, fiyatsız malzeme kodları) — yeniden hesap yapılmaz."""
-    son_bilinen: dict[str, Decimal] = {}
-    q = (select(m.Malzeme.kod, m.MalzemeFiyati.fiyat, m.MalzemeFiyati.para_birimi).join(m.MalzemeFiyati, m.MalzemeFiyati.malzeme_id == m.Malzeme.id)
-         .where(m.MalzemeFiyati.senaryo_id != senaryo_id, m.MalzemeFiyati.fiyat > 0).order_by(m.MalzemeFiyati.gecerlilik_basi))
-    for kod, fiyat, pb in s.execute(q):
-        if (pb or "TL").upper() == "TL":
-            son_bilinen[kod] = fiyat   # tarih sırasıyla: son yazılan en yeni
-    out = []
+def eksik_fiyat_dayanaklari(s: Session, senaryo_id: int, kodlar: set[str], tarih: date) -> dict[str, dict]:
+    """Fiyatı olmayan (ya da 0) malzemeler için tahmin dayanağı; YALNIZ güvenilir bir fiyat kaydı varsa: (a) aynı malzemenin başka bir
+    çalışmadaki `tarih` itibarıyla geçerli fiyatı (> 0; birden çok çalışmada varsa geçerlilik başı en yeni olan), yoksa (b) aynı malzemenin bu
+    çalışmadaki daha eski tarihli fiyat kaydı (> 0; en yenisi). İkisi de yoksa kod sözlükte yer almaz (tahmin yapılmaz).
+    Dönüş: kod -> {fiyat, para_birimi, kaynak ("baska_calisma" | "eski_kayit"), senaryo_id, calisma, gecerlilik_basi}."""
+    if not kodlar:
+        return {}
+    kartlar = {mz.id: mz for mz in s.scalars(select(m.Malzeme).where(m.Malzeme.kod.in_(kodlar)))}
+    if not kartlar:
+        return {}
+    q = (select(m.MalzemeFiyati).where(m.MalzemeFiyati.malzeme_id.in_(list(kartlar)), m.MalzemeFiyati.gecerlilik_basi <= tarih)
+         .order_by(m.MalzemeFiyati.gecerlilik_basi.desc(), m.MalzemeFiyati.id.desc()))
+    gecerli: dict[tuple[int, int], m.MalzemeFiyati] = {}
+    eski: dict[int, m.MalzemeFiyati] = {}
+    for k in s.scalars(q):
+        anahtar = (k.senaryo_id, k.malzeme_id)
+        if anahtar not in gecerli:
+            gecerli[anahtar] = k
+        elif k.senaryo_id == senaryo_id and k.fiyat and k.fiyat > 0:
+            eski.setdefault(k.malzeme_id, k)
+    baska: dict[int, m.MalzemeFiyati] = {}
+    for (sid, mid), k in gecerli.items():
+        if sid != senaryo_id and k.fiyat and k.fiyat > 0:
+            o = baska.get(mid)
+            if o is None or (k.gecerlilik_basi, k.id) > (o.gecerlilik_basi, o.id):
+                baska[mid] = k
+    senaryolar = {x.id: x for x in s.scalars(select(m.Senaryo).where(m.Senaryo.id.in_({k.senaryo_id for k in baska.values()})))} if baska else {}
+    out = {}
+    for mid, mz in kartlar.items():
+        k = baska.get(mid) or eski.get(mid)
+        if k is None:
+            continue
+        sen = senaryolar.get(k.senaryo_id)
+        out[mz.kod] = {"fiyat": k.fiyat, "para_birimi": (k.para_birimi or mz.para_birimi or "TL").upper(),
+                       "kaynak": "baska_calisma" if mid in baska else "eski_kayit", "senaryo_id": k.senaryo_id,
+                       "calisma": (f"{sen.ad} ({sen.sezon.ad})" if sen is not None else None), "gecerlilik_basi": k.gecerlilik_basi}
+    return out
+
+
+def eksik_fiyat_etkisi(s: Session, senaryo_id: int, urunler: list[tuple[str, object, set[str]]], tarih: date | None = None) -> list[dict]:
+    """Fiyatı 0 ya da hiç olmayan malzemelerden etkilenen ürünler: kaç satır, hangi malzemeler ve TAHMİNİ eksik birim maliyet.
+    `urunler`: (ürün kodu, HesapCiktisi, fiyatsız malzeme kodları). Tahmin yalnız `eksik_fiyat_dayanaklari` bir dayanak bulursa yapılır:
+    hesap motoru dayanak fiyatıyla (o kaydın para birimiyle) geçici olarak yeniden çalıştırılır (kaydedilmez), böylece enflasyon / kur /
+    fire / finansman kuralları aynen uygulanır; tahmini eksik = bu hesabın maliyeti - bugünkü maliyet (finansman dahil, TL). Dayanağı
+    olmayan malzeme tahmine girmez (`dayanaklar`ında None). Yıllık tahmin = birim tahmin x geçen yılın satış adedi (varsa)."""
+    sen = hs.senaryo_getir(s, senaryo_id)
+    t = tarih or date.today()
+    eksikler = []
     for kod, c, fiyatsiz in urunler:
         eksik = [r for r in c.sonuc.satirlar if r.grup == "malzeme" and r.kod in fiyatsiz]
-        if not eksik:
-            continue
-        bilinen = [r for r in eksik if r.kod in son_bilinen]
-        out.append({"kod": kod, "satir": len(eksik), "malzemeler": sorted({r.kod for r in eksik}),
-                    "tahmini_eksik_tl": sum((r.brut_miktar * son_bilinen[r.kod] for r in bilinen), SIFIR) if bilinen else None,
-                    "maliyet_tl": c.sonuc.finansman_dahil_maliyet_tl})
+        if eksik:
+            eksikler.append((kod, c, eksik))
+    if not eksikler:
+        return []
+    dayanak = eksik_fiyat_dayanaklari(s, sen.id, {r.kod for _, _, e in eksikler for r in e}, t)
+    baglam = hs.HesapBaglami()
+    if dayanak:
+        malzemeler = fiyat_servisi.gecerli_fiyatlar(s, sen.id, t)
+        degisik = {k: (replace(mz, fiyat=dayanak[k]["fiyat"], para_birimi=dayanak[k]["para_birimi"]) if k in dayanak else mz)
+                   for k, mz in malzemeler.items()}
+        baglam.al(("malzemeler", sen.id, t), lambda: degisik)
+    adetler = yillik_adetler(s, sen, list(s.scalars(select(m.Urun).where(m.Urun.kod.in_([k for k, _, _ in eksikler])))))
+    out = []
+    for kod, c, eksik in eksikler:
+        kodlar = sorted({r.kod for r in eksik})
+        tahmin = None
+        if any(k in dayanak for k in kodlar):
+            try:
+                tahmin = hs.hesapla(s, kod, sen.id, t, baglam=baglam).sonuc.finansman_dahil_maliyet_tl - c.sonuc.finansman_dahil_maliyet_tl
+            except (ServisHatasi, KeyError, ValueError, ArithmeticError):
+                tahmin = None
+        adet = adetler.get(kod)
+        out.append({"kod": kod, "satir": len(eksik), "malzemeler": kodlar, "dayanaklar": {k: dayanak.get(k) for k in kodlar},
+                    "tahmini_eksik_tl": tahmin, "maliyet_tl": c.sonuc.finansman_dahil_maliyet_tl, "yillik_adet": adet,
+                    "tahmini_yillik_tl": tahmin * adet if (tahmin is not None and adet is not None) else None})
     out.sort(key=lambda x: (-x["satir"], x["kod"]))
     return out
 

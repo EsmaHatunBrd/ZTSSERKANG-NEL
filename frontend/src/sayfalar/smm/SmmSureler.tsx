@@ -3,9 +3,11 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { hataMetniVarsa } from "@/api/istemci";
 import { useSmmSureDuzenle, useSmmSureler, type SureGirdisi } from "@/api/sorgular/smm";
 import type { SmmSure } from "@/api/tipler";
+import { NedenAlani } from "@/bilesenler/NedenAlani";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { Button } from "@/bilesenler/ui/button";
 import { Input } from "@/bilesenler/ui/input";
+import { nedenGecerli } from "@/yardimcilar/neden";
 import { D } from "@/yardimcilar/para";
 import { sayiApi } from "@/yardimcilar/sayi";
 import { DonemSecici, DonemYok, useGecikmeli, useSmmDonemSecimi } from "./ortak";
@@ -80,12 +82,15 @@ function Alanlar({ t, set, onek }: { t: Taslak; set: (t: Taslak) => void; onek: 
   );
 }
 
-function Satir({ s, donemId, yazma }: { s: SmmSure; donemId: number; yazma: SmmYazmaKilidi }) {
+const NEDEN_YOK = "Önce sayfanın üstündeki Neden kutusunu doldurun";
+
+function Satir({ s, donemId, yazma, neden }: { s: SmmSure; donemId: number; yazma: SmmYazmaKilidi; neden: string }) {
   const { guncelle, sil } = useSmmSureDuzenle(donemId);
   const [duzenle, setDuzenle] = useState(false);
   const [t, setT] = useState<Taslak>(() => taslakOlustur(s));
   const g = govde(t);
   const hata = hataMetniVarsa(guncelle.error) ?? hataMetniVarsa(sil.error);
+  const nedenVar = nedenGecerli(neden);
   return (
     <tr className="border-b align-middle">
       {duzenle ? (
@@ -109,9 +114,9 @@ function Satir({ s, donemId, yazma }: { s: SmmSure; donemId: number; yazma: SmmY
               <Button
                 type="button"
                 size="sm"
-                disabled={yazma.kilitli || g === null || guncelle.isPending}
-                title={yazma.neden}
-                onClick={() => g && guncelle.mutate({ id: s.id, g }, { onSuccess: () => setDuzenle(false) })}
+                disabled={yazma.kilitli || g === null || !nedenVar || guncelle.isPending}
+                title={yazma.neden ?? (nedenVar ? undefined : NEDEN_YOK)}
+                onClick={() => g && guncelle.mutate({ id: s.id, g: { ...g, neden: neden.trim() } }, { onSuccess: () => setDuzenle(false) })}
               >
                 Kaydet
               </Button>
@@ -137,9 +142,9 @@ function Satir({ s, donemId, yazma }: { s: SmmSure; donemId: number; yazma: SmmY
                 size="icon-sm"
                 variant="ghost"
                 aria-label={`Sil — ${s.kod}`}
-                disabled={yazma.kilitli || sil.isPending}
-                title={yazma.neden}
-                onClick={() => sil.mutate(s.id)}
+                disabled={yazma.kilitli || !nedenVar || sil.isPending}
+                title={yazma.neden ?? (nedenVar ? undefined : NEDEN_YOK)}
+                onClick={() => window.confirm(`${s.kod} satırı silinsin mi?`) && sil.mutate({ id: s.id, neden: neden.trim() })}
               >
                 <Trash2 className="size-3.5" />
               </Button>
@@ -166,6 +171,7 @@ export default function SmmSureler() {
   const q = useSmmSureler(secim.donemId, gecikmeli);
   const { ekle } = useSmmSureDuzenle(secim.donemId);
   const [yeni, setYeni] = useState<Taslak | null>(null);
+  const [neden, setNeden] = useState("");
   const donemKilitli = Boolean(secim.secili?.kilitli);
   const yazma = useSmmYazmaKilidi(donemKilitli);
   const yg = yeni ? govde(yeni) : null;
@@ -195,6 +201,9 @@ export default function SmmSureler() {
           onChange={(e) => setArama(e.target.value)}
         />
         <span className="text-sm text-muted-foreground">{q.data ? `${kayitlar.length} satır` : ""}</span>
+        <div className="w-80">
+          <NedenAlani deger={neden} onDegis={setNeden} etiket="Neden (kaydet, ekle ve sil için zorunlu)" disabled={yazma.kilitli} />
+        </div>
         <Button
           type="button"
           size="sm"
@@ -235,9 +244,15 @@ export default function SmmSureler() {
                     <Button
                       type="button"
                       size="sm"
-                      disabled={yazma.kilitli || yg === null || !(yeni.mamul_kod.trim() || yeni.yari_mamul_kod.trim()) || ekle.isPending}
-                      title={yazma.neden}
-                      onClick={() => yg && ekle.mutate(yg, { onSuccess: () => setYeni(null) })}
+                      disabled={
+                        yazma.kilitli ||
+                        yg === null ||
+                        !(yeni.mamul_kod.trim() || yeni.yari_mamul_kod.trim()) ||
+                        !nedenGecerli(neden) ||
+                        ekle.isPending
+                      }
+                      title={yazma.neden ?? (nedenGecerli(neden) ? undefined : NEDEN_YOK)}
+                      onClick={() => yg && ekle.mutate({ ...yg, neden: neden.trim() }, { onSuccess: () => setYeni(null) })}
                     >
                       Ekle
                     </Button>
@@ -269,7 +284,13 @@ export default function SmmSureler() {
             )}
             {secim.donemId !== null &&
               kayitlar.map((s) => (
-                <Satir key={`${s.id}-${s.dolum_sn}-${s.etiket_adam_sn}-${s.ad}`} s={s} donemId={secim.donemId as number} yazma={yazma} />
+                <Satir
+                  key={`${s.id}-${s.dolum_sn}-${s.etiket_adam_sn}-${s.ad}`}
+                  s={s}
+                  donemId={secim.donemId as number}
+                  yazma={yazma}
+                  neden={neden}
+                />
               ))}
           </tbody>
         </table>

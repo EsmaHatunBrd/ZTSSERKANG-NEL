@@ -450,6 +450,7 @@ def _sure_dogrula(alanlar: dict) -> None:
 
 
 def sure_ekle(s: Session, donem_id: int, alanlar: dict, kullanici: str = "sistem") -> dict:
+    neden = (alanlar.get("neden") or "").strip() or None
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
     alanlar = {k: v for k, v in alanlar.items() if k in SURE_ALANLARI and v is not None}
@@ -460,12 +461,14 @@ def sure_ekle(s: Session, donem_id: int, alanlar: dict, kullanici: str = "sistem
     x = m.SmmIscilik(donem_id=d.id, olusturan=kullanici, **alanlar)
     s.add(x)
     s.flush()
-    s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=d.id, islem="sure_ekle", eski=None, yeni=decimal_str(dict(alanlar)), kullanici=kullanici))
+    s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=d.id, islem="sure_ekle", eski=None, yeni={**decimal_str(dict(alanlar)), **({"_neden": neden} if neden else {})},
+                            kullanici=kullanici))
     s.flush()
     return _sure_cikis(x)
 
 
 def sure_guncelle(s: Session, sure_id: int, alanlar: dict, kullanici: str = "sistem") -> dict:
+    neden = (alanlar.get("neden") or "").strip() or None
     x = s.get(m.SmmIscilik, sure_id)
     if x is None:
         raise BulunamadiHatasi("Süre satırı bulunamadı.", {"id": sure_id})
@@ -481,18 +484,18 @@ def sure_guncelle(s: Session, sure_id: int, alanlar: dict, kullanici: str = "sis
     yeni = decimal_str({k: getattr(x, k) for k in alanlar})
     if eski != yeni:
         s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=x.donem_id, islem="sure_guncelle", eski={"kod": x.kod, **eski},
-                                yeni={"kod": x.kod, **yeni}, kullanici=kullanici))
+                                yeni={"kod": x.kod, **yeni, **({"_neden": neden} if neden else {})}, kullanici=kullanici))
     s.flush()
     return _sure_cikis(x)
 
 
-def sure_sil(s: Session, sure_id: int, kullanici: str = "sistem") -> None:
+def sure_sil(s: Session, sure_id: int, kullanici: str = "sistem", neden: str | None = None) -> None:
     x = s.get(m.SmmIscilik, sure_id)
     if x is None:
         raise BulunamadiHatasi("Süre satırı bulunamadı.", {"id": sure_id})
     kilit_denetle(donem_getir(s, x.donem_id))
-    s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=x.donem_id, islem="sure_sil", eski={"kod": x.kod, "ad": x.ad}, yeni=None,
-                            kullanici=kullanici))
+    s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=x.donem_id, islem="sure_sil", eski={"kod": x.kod, "ad": x.ad},
+                            yeni={"_neden": neden.strip()} if neden and neden.strip() else None, kullanici=kullanici))
     s.delete(x)
     s.flush()
 

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..depo import modeller as m
 from .donusum import zaman_iso
 from .hatalar import BulunamadiHatasi, DogrulamaHatasi, liste_metni
+from .kimlik_servisi import ROLLER
 
 TURLER = ("parametre", "fiyat", "fire", "metin", "recete", "hesap", "teklif", "urun", "hedef", "havuz", "ambalaj", "kapasite", "satis", "diger")
 
@@ -29,7 +30,8 @@ _TABLO_ETIKET = {"urun": "Ürün kartı", "uretim_hedefi": "Üretim hedefi", "gi
                  "senaryo": "Senaryo", "teklif": "Teklif turu", "liste_fiyati": "Liste fiyatı", "smm_donem": "SMM dönemi",
                  "smm_recete": "SMM reçeteleri", "stok_devri": "Stokta kalan", "smm_kalem": "SMM stok kalemi",
                  "smm_mizan": "SMM mizan satırı", "kullanici": "Kullanıcı",
-                 "duzenleme_kilidi": "Düzenleme"}   # "Düzenleme" + "kilidi açıldı" = "Düzenleme kilidi açıldı"
+                 "duzenleme_kilidi": "Düzenleme",   # "Düzenleme" + "kilidi açıldı" = "Düzenleme kilidi açıldı"
+                 "yukleme_yedegi": "Son yükleme", "malzeme_fiyati": "Malzeme fiyatı", "parametre": "Parametre"}
 _ISLEM_ETIKET = {"guncelle": "güncellendi", "olustur": "oluşturuldu", "ekle": "eklendi", "sil": "silindi", "pasiflestir": "pasifleştirildi",
                  "aile_degistir": "ailesi değişti", "kod_degistir": "kodu değişti", "toplu_yukle": "toplu yüklendi", "etkinlestir": "sürümü etkinleştirildi",
                  "kilitle": "kilitlendi", "kilit_ac": "kilidi açıldı", "kopyala": "kopyalanarak oluşturuldu",
@@ -41,7 +43,74 @@ _ISLEM_ETIKET = {"guncelle": "güncellendi", "olustur": "oluşturuldu", "ekle": 
                  "asama": "aşaması değişti", "asama_elle": "aşama değeri elle girildi", "sure_ekle": "üretim süresi eklendi",
                  "sure_guncelle": "üretim süresi değişti", "sure_sil": "üretim süresi silindi",
                  "veri_yukle": "veri yüklendi", "kalem_guncelle": "stok kalemi düzeltildi", "ayar_guncelle": "finansman / gider tutarı değişti",
-                 "sifre_degistir": "kendi şifresini değiştirdi", "sifre_sifirla": "şifresi sıfırlandı"}
+                 "sifre_degistir": "kendi şifresini değiştirdi", "sifre_sifirla": "şifresi sıfırlandı",
+                 "devir_yenile": "açılış devri yenilendi", "dosyadan_aktar": "dosyadan aktarıldı", "musavir_sablonu": "müşavir Excel'i yüklendi",
+                 "yukleme_geri_al": "yüklemesi geri alındı", "geri_al": "geri alındı", "geri_al_sil": "geri alındı, kayıt silindi",
+                 "geri_al_pasif": "geri alındı, pasifleştirildi", "geri_al_tamamla": "tam Excel yüklemesi geri alındı",
+                 "yeniden_adlandir": "yeniden adlandırıldı", "marka_turet": "markası Excel'den dolduruldu"}
+# Fire kuralı kapsamı ve Recete.kaynak değerlerinin okunur adları
+_FIRE_KAPSAM = {"tip": "Tip", "grup": "Grup", "malzeme": "Malzeme"}
+_RECETE_KAYNAK = {"elle": "elle", "ekran": "ekrandan", "import": "Excel aktarımı", "kopya": "kopyalandı", "dosya": "dosyadan aktarıldı"}
+# Veritabanı tablolarının okunur adları (silinen kayıt sayıları: {"recete": 3, "malzeme_fiyati": 5} -> "Reçete 3, Malzeme fiyatı 5")
+_VERI_TABLOSU = {"recete": "Reçete", "recete_satiri": "Reçete satırı", "malzeme_fiyati": "Malzeme fiyatı", "parametre_degeri": "Parametre değeri",
+                 "gider_havuzu": "Gider havuzu", "dagitim_anahtari": "Dağıtım anahtarı", "ambalaj_sinifi": "Ambalaj sınıfı",
+                 "uretim_hedefi": "Üretim hedefi", "fire_kurali": "Fire kuralı", "metin_parametre": "Metin parametresi",
+                 "uretim_kapasitesi": "Üretim kapasitesi", "stok_devri": "Stokta kalan", "degisiklik_kaydi": "Günlük kaydı",
+                 "excel_sablonu": "Excel şablonu", "maliyet_hesabi": "Kayıtlı hesap", "teklif": "Teklif", "urun": "Ürün", "malzeme": "Malzeme",
+                 "satis_gecmisi": "Satış geçmişi", "liste_fiyati": "Liste fiyatı"}
+# Son yüklemenin geri alındığı veri alanı (yukleme_guvenligi.GERI_ALICILAR anahtarları)
+_YUKLEME_ALANI = {"excel_tam": "Tam Excel kitabı", "fiyat_listesi": "Fiyat listesi", "satin_alma": "Satın alma fiyatları",
+                  "uretim_adetleri": "Üretim adetleri", "gider_dagitim": "Gider dağıtım", "recete": "Reçete", "stok_devri": "Stokta kalan",
+                  "satis_gecmisi": "Satış geçmişi", "liste_fiyatlari": "Liste fiyatları"}
+# Düzenleme kilidinin açıldığı sayfa: arayüz adres yolunu gönderir ("/fiyatlar", "/urunler/03.99.008"); eski kayıtlarda baştaki "/" yok.
+_SAYFA_ADLARI = {
+    "": "Ana Sayfa", "genel-bakis": "Genel Bakış", "yonetim-ozeti": "Yönetim Özeti", "urunler": "Ürün Maliyeti", "hesaplar": "Kayıtlı hesap",
+    "veri-girisi": "Veri Girişi", "recete-aktar": "Veri Aktar", "fiyatlar": "Malzeme Fiyatları", "parametreler": "Parametreler",
+    "gider": "Gider Dağıtım", "teklifler": "Teklifler", "liste-calismasi": "Liste Çalışması", "ya-olursa": "Ya Olursa",
+    "zam-etkisi": "Zam Etkisi", "kur-riski": "Kur Riski", "karlilik": "Kârlılık Haritası", "hedef-fiyat": "Hedef Fiyat",
+    "fiyat-egilimi": "Fiyat Eğilimi", "onemli-malzemeler": "Önemli Malzemeler", "uretim-adetleri": "Üretim Adetleri",
+    "satis-gecmisi": "Satış Geçmişi", "karsilastirma": "Karşılaştırma", "butce-gerceklesen": "Bütçe vs Gerçekleşen",
+    "uyarilar": "Uyarılar", "veri-kontrolu": "Veri Kontrolü", "yardim": "Yardım", "gunluk": "Değişiklik Günlüğü", "arsiv": "Arşiv",
+    "kullanicilar": "Kullanıcılar",
+    "smm": "SMM · Dönemler", "smm/stok": "SMM · Stok ve Envanter", "smm/uretim": "SMM · Üretim Maliyeti", "smm/sarf-farki": "SMM · Sarf Farkı",
+    "smm/ozet": "SMM · Özet", "smm/receteler": "SMM · Reçeteler", "smm/sureler": "SMM · Üretim Süreleri", "smm/veri": "SMM · Veri Girişi",
+    "smm/butce-kiyas": "SMM · Bütçe Kıyası", "smm/aylar-arasi": "SMM · Aylar Arası", "smm/urun": "SMM · Ürün maliyet kartı",
+}
+
+
+def sayfa_adi(yol: Any) -> str:
+    """Adres yolu -> okunur sayfa adı: '/fiyatlar' -> 'Malzeme Fiyatları', '/urunler/03.99.008' -> 'Ürün Maliyeti · 03.99.008'.
+    Bilinmeyen yol olduğu gibi kalır (sorgu dizgisi atılır)."""
+    if not isinstance(yol, str):
+        return str(yol)
+    temiz = yol.split("?")[0].split("#")[0].strip().strip("/")
+    if temiz in _SAYFA_ADLARI:
+        return _SAYFA_ADLARI[temiz]
+    bas, _, kalan = temiz.rpartition("/")   # ayrıntı sayfası: son parça kayıt kodu (ürün kodu / hesap no)
+    if bas in _SAYFA_ADLARI and kalan:
+        return f"{_SAYFA_ADLARI[bas]} · {kalan}"
+    return yol
+
+
+def _metin_parametre_adi(anahtar: str) -> str:
+    """Metin parametresinin okunur adı (tohum tanımındaki açıklamanın parantezsiz kısmı); tanımsızsa anahtar."""
+    from ..tohum import METIN_PARAMETRELER   # yerel: tohum servisleri içe aktarır
+    aciklama = next((ac for a, ac in METIN_PARAMETRELER if a == anahtar), None)
+    return aciklama.split(" (")[0].strip() if aciklama else anahtar
+
+
+def _parametre_adi(anahtar: Any) -> Any:
+    """Parametre anahtarının okunur adı (tohum tanımı); bilinmeyen anahtar Türkçe olmayan ham metin kalmasın diye sade metne çevrilir."""
+    if not isinstance(anahtar, str):
+        return anahtar
+    from ..tohum import PARAMETRELER
+    from .liste_kurallari import ESKI_BOLEN_ANAHTARI
+    aciklama = next((ac for a, ac, _ in PARAMETRELER if a == anahtar), None)
+    if aciklama:
+        return aciklama.split(" (")[0].split(":")[0].strip()
+    if anahtar == ESKI_BOLEN_ANAHTARI:
+        return "Berrak liste fiyatı böleni (eski tek bölen)"
+    return anahtar.replace("_", " ")
 
 
 @dataclass
@@ -161,10 +230,22 @@ _ALANLAR: dict[str, tuple[str, str]] = {
     # kullanıcı / yükleme
     "kullanici_adi": ("Kullanıcı adı", "metin"), "rol": ("Rol", "metin"), "alan": ("Alan", "metin"), "kapsam": ("Kapsam", "metin"),
     "ozet": ("Özet", "metin"),
+    # SMM: dönem ayarları, aşama değerleri, üretim süreleri, reçete, stok kalemi
+    "finansman": ("Finansman gideri", "tl"), "gider_720": ("720 Direkt işçilik gideri", "tl"), "gider_730": ("730 Genel üretim gideri", "tl"),
+    "malzeme": ("Malzeme", "metin"), "iscilik": ("İşçilik", "fiyat"), "gug": ("Genel üretim gideri", "fiyat"), "fire": ("Fire", "fiyat"),
+    "vardiya_uretim": ("Vardiya üretim", "sayi"), "dolum_isci": ("Dolum işçi", "sayi"), "etiket_isci": ("Etiket işçi", "sayi"),
+    "dolum_sn": ("Dolum sn", "sayi"), "dolum_adam_sn": ("Dolum adam-sn", "sayi"), "etiket_sn": ("Etiket sn", "sayi"),
+    "etiket_adam_sn": ("Etiket adam-sn", "sayi"), "miktar": ("Miktar", "sayi"), "mizan_kodu": ("Mizan kodu", "metin"),
+    "urun": ("Ürün sayısı", "sayi"), "kalkan": ("Kalkan ürün", "sayi"), "degisen": ("Değişen ürün", "sayi"),
+    "korunan_elle": ("Korunan elle reçete", "sayi"), "geri_alinan": ("Geri alınan", "metin"), "donem_silindi": ("Dönem silindi", "evet"),
+    "boyut": ("Dosya boyutu (bayt)", "sayi"), "zorla": ("Eksiklere rağmen kapatıldı", "evet"), "eksikler": ("Eksikler", "metin"),
+    "yeni": ("Yeni alternatif", "metin"),
+    # parametre / malzeme fiyatı
+    "anahtar": ("Parametre", "parametre"), "tasinan_deger": ("Taşınan değer", "sayi"), "gecerlilik_basi": ("Geçerlilik başı", "tarih"),
     # gizli: kimlikler ve ham ayrıntılar (çalışma adı satırın kendi bağlamında görünür)
     "senaryo_id": ("", "gizli"), "hesap_id": ("", "gizli"), "kaynak_senaryo_id": ("Kaynak çalışma", "senaryo"), "donem_id": ("", "gizli"),
     "yukleme_id": ("", "gizli"), "kayit_id": ("", "gizli"), "id": ("", "gizli"), "urun_id": ("", "gizli"), "ayrinti": ("", "gizli"),
-    "kalemler": ("", "gizli"),
+    "kalemler": ("", "gizli"), "malzeme_id": ("", "gizli"),
 }
 # Tabloya özgü etiketler (aynı anahtar başka tabloda başka anlama gelir)
 _TABLO_ALANLARI: dict[str, dict[str, tuple[str, str]]] = {
@@ -173,13 +254,35 @@ _TABLO_ALANLARI: dict[str, dict[str, tuple[str, str]]] = {
                 "hedef": ("Kopyalanan üretim hedefi", "sayi"), "kapasite": ("Kopyalanan kapasite", "sayi"),
                 "fire": ("Kopyalanan fire kuralı", "sayi"), "sablon": ("Kopyalanan Excel şablonu", "sayi")},
     "satis_gecmisi": {"eklenen": ("Eklenen satır", "sayi")},
+    "duzenleme_kilidi": {"sayfa": ("Sayfa", "sayfa_yolu")},   # arayüz adres yolu; reçete aktarımındaki "sayfa" Excel sayfa adıdır
+    # SMM dönemi: aşama değerleri birim başına TL; dağıtım havuzları (_smm_donem_alanlari ile eklenir) ve anahtarları
+    "smm_donem": {"malzeme": ("Malzeme", "fiyat_tl"), "iscilik": ("İşçilik", "fiyat_tl"), "gug": ("Genel üretim gideri", "fiyat_tl"),
+                  "fire": ("Fire", "fiyat_tl"), "birim_maliyet": ("Birim maliyet", "fiyat_tl"), "asama": ("Aşama", "smm_asama"),
+                  "anahtarlar": ("Dağıtım anahtarları", "smm_anahtar")},
+    "yukleme_yedegi": {"kapsam": ("", "gizli"), "alan": ("", "gizli")},   # alan başlıkta yazılı   # kapsam = çalışma/dönem kimliği; çalışma satırın kendi bağlamında görünür
 }
+# SMM dağıtım anahtarı seçenekleri (arayüzdeki SmmUretim ANAHTAR_SECENEK_ADI ile aynı)
+_SMM_ANAHTAR_SECENEK = {"uretim": "Üretim miktarı", "dolum_sn": "Üretim × dolum sn", "dolum_adam_sn": "Üretim × dolum adam-sn",
+                        "etiket_sn": "Üretim × etiket sn", "etiket_adam_sn": "Üretim × etiket adam-sn"}
+
+
+def _smm_sabitleri() -> tuple[dict, dict, dict]:
+    """(HAVUZ_ADLARI, ANAHTAR_ADLARI, ASAMA_ADLARI); yerel içe aktarma (SMM servisleri ağır, günlük her açılışta yüklemesin)."""
+    from .smm_asama_servisi import ANAHTAR_ADLARI, ASAMA_ADLARI, HAVUZ_ADLARI
+    return HAVUZ_ADLARI, ANAHTAR_ADLARI, ASAMA_ADLARI
 _SIFIRSA_GIZLE = {"atlanan_kayitli", "sorunlu", "elle_silinen", "onayli_kayip", "elle_kalem", "silinen_satir"}
 _DEGER_ADLARI = {
     "pazar": {"yurtici": "Yurtiçi", "yurtdisi": "Yurtdışı"},
     "tur": {"fiyat_calismasi": "Fiyat çalışması", "gerceklesen": "Gerçekleşen", "butce": "Bütçe"},
     "durum": {"taslak": "Taslak", "gonderildi": "Gönderildi", "kabul": "Kabul", "red": "Red"},
     "baz_tipi": {"saniye": "Saniye", "kg": "Kg", "adet": "Adet"},
+    "rol": ROLLER,
+    "alan": _YUKLEME_ALANI,
+}
+# Tabloya özgü değer adları (aynı anahtar başka tabloda başka değer kümesi taşır)
+_TABLO_DEGER_ADLARI: dict[str, dict[str, dict[str, str]]] = {
+    "smm_donem": {"kaynak": {"excel": "Excel'deki reçete", "ana": "Canias (kalıcı) reçete"}},
+    "malzeme_fiyati": {"kaynak": {"elle": "Elle", "import": "Excel aktarımı", "import-revize": "Excel aktarımı (revize)"}},
 }
 _SAYI_RE = re.compile(r"^-?\d+(\.\d+)?([eE][-+]?\d+)?$")
 _TARIH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -243,6 +346,8 @@ def _sinif_listesi(v: Any) -> str | None:
 def _alan(tablo: str | None, anahtar: str) -> tuple[str, str]:
     if tablo and anahtar in _TABLO_ALANLARI.get(tablo, {}):
         return _TABLO_ALANLARI[tablo][anahtar]
+    if tablo == "smm_donem" and anahtar in (havuzlar := _smm_sabitleri()[0]):
+        return havuzlar[anahtar], "tl"   # dağıtılacak işçilik/GÜG havuzu: "20 · Üretim işçilik + GÜG: 1.234,56 TL"
     if anahtar in _ALANLAR:
         return _ALANLAR[anahtar]
     return anahtar.replace("_", " ").strip().capitalize(), "oto"
@@ -264,9 +369,21 @@ def deger_metni(v: Any, tur: str = "metin", anahtar: str | None = None, senaryo_
         return _DEGER_ADLARI[anahtar].get(v, v)
     if isinstance(v, bool) or tur == "evet":
         return "Evet" if v else "Hayır"
+    if tur == "sayfa_yolu":
+        return sayfa_adi(v)
+    if tur == "parametre":
+        return str(_parametre_adi(v))
+    if tur == "smm_anahtar" and isinstance(v, dict):
+        _, adlar, _ = _smm_sabitleri()
+        return ", ".join(f"{adlar.get(str(k), k)}: {_SMM_ANAHTAR_SECENEK.get(x, x)}" for k, x in v.items())
+    if tur == "smm_asama":
+        ad = _smm_sabitleri()[2].get(int(v)) if _ondalik(v) is not None else None
+        return f"{v} · {ad}" if ad else str(v)
     if tur == "senaryo":
         return (senaryo_adlari or {}).get(v) or "(silinmiş çalışma)"
     if isinstance(v, dict):
+        if anahtar == "silinen":
+            return ", ".join(f"{_VERI_TABLOSU.get(str(k), str(k).replace('_', ' ').capitalize())} {sayi_tr(x)}" for k, x in v.items())
         if anahtar == "bolenler":
             return ", ".join(f"{_DEGER_ADLARI['pazar'].get(k, k)} {sayi_tr(x)}" for k, x in v.items())
         return ", ".join(f"{_alan(None, str(k))[0]} {deger_metni(x, _alan(None, str(k))[1], str(k))}" for k, x in v.items()
@@ -299,6 +416,8 @@ def _alanlar_metni(d: dict, anahtarlar: list[str], tablo: str | None, sinir: int
             continue
         if k == "kaynak_senaryo_id" and d.get("kaynak_senaryo_ad"):
             continue   # ad zaten yazılı
+        if isinstance(v, str) and v in (adlar := _TABLO_DEGER_ADLARI.get(tablo or "", {}).get(k, {})):
+            v = _Hazir(adlar[v])
         parcalar.append(f"{etiket}: {_kisa(deger_metni(v, tur, k, senaryo_adlari), sinir)}")
     return "; ".join(parcalar) or None
 
@@ -420,6 +539,9 @@ def _degisiklik_satirlari(s: Session, senaryo: int | None, urunler: dict[int, m.
                 urun_kodu, sen_id = veri.get("urun_kodu"), veri.get("senaryo_id")
         elif t == "duzenleme_kilidi":   # arayüz düzenleme kilidinin açılması: çalışma içerikte saklıdır (yoksa her çalışmada görünür)
             sen_id = k.yeni.get("senaryo_id") if isinstance(k.yeni, dict) else None
+        elif t == "yukleme_yedegi" and isinstance(k.yeni, dict):   # Fiyat Çalışması yüklemeleri: kapsam = çalışma kimliği
+            kapsam = str(k.yeni.get("kapsam") or "")
+            sen_id = int(kapsam) if kapsam.isdigit() and k.yeni.get("alan") in _YUKLEME_ALANI else None
         elif t == "teklif" and isinstance(k.eski, dict):   # silinmiş tur: ürün ve senaryo içerikte saklıdır
             urun_kodu, sen_id = k.eski.get("urun_kodu"), k.eski.get("senaryo_id")
         if senaryo is not None and sen_id is not None and sen_id != senaryo:
@@ -431,6 +553,11 @@ def _degisiklik_satirlari(s: Session, senaryo: int | None, urunler: dict[int, m.
         baslik = f"{_TABLO_ETIKET.get(t, t)} {_ISLEM_ETIKET.get(k.islem, k.islem)}"
         if t == "malzeme" and malzeme.get(k.kayit_id):
             baslik += f" ({malzeme[k.kayit_id]})"
+        elif t == "malzeme_fiyati" and isinstance(k.eski, dict) and malzeme.get(k.eski.get("malzeme_id")):
+            baslik += f" ({malzeme[k.eski['malzeme_id']]})"
+        elif t == "yukleme_yedegi" and isinstance(k.yeni, dict) and k.yeni.get("alan"):
+            alan = k.yeni["alan"]
+            baslik += f" ({_YUKLEME_ALANI.get(alan) or _alan(None, str(alan).split(':')[-1])[0]})"
         out.append(_satir("degisiklik", k.id, k.zaman, k.kullanici, _TABLO_TUR.get(t, "diger"), baslik, urun_kodu=urun_kodu, senaryo_id=sen_id,
                           eski=eski, yeni=yeni, neden=neden))
     return out
@@ -510,7 +637,7 @@ def _fire_satirlari(s: Session, senaryo: int | None, kilitli: dict[int, bool]) -
     out = []
     for f in sat:
         e = onceki[f.id]
-        r = _satir("fire", f.id, f.olusturma_zamani, f.olusturan, "fire", f"Fire kuralı: {f.kapsam_tipi} {f.kapsam_deger}", senaryo_id=f.senaryo_id,
+        r = _satir("fire", f.id, f.olusturma_zamani, f.olusturan, "fire", f"Fire kuralı: {_FIRE_KAPSAM.get(f.kapsam_tipi, f.kapsam_tipi)} {f.kapsam_deger}", senaryo_id=f.senaryo_id,
                    eski=None if e is None else oran_tr(e.oran), yeni=oran_tr(f.oran), neden=f.neden)
         if e is not None and son_id[grup(f)] == f.id and not kilitli.get(f.senaryo_id):
             r["geri_alinabilir"] = True
@@ -527,7 +654,7 @@ def _metin_satirlari(s: Session, senaryo: int | None) -> list[dict]:
         q = q.where(m.MetinParametre.senaryo_id == senaryo)
     sat = list(s.scalars(q))
     onceki = _onceki_ile_eski(sat, lambda k: (k.senaryo_id, k.anahtar), None)
-    return [_satir("metin", k.id, k.olusturma_zamani, k.olusturan, "metin", f"Metin parametresi: {k.anahtar}", senaryo_id=k.senaryo_id,
+    return [_satir("metin", k.id, k.olusturma_zamani, k.olusturan, "metin", f"Metin parametresi: {_metin_parametre_adi(k.anahtar)}", senaryo_id=k.senaryo_id,
                    eski=None if onceki[k.id] is None else _kisa(onceki[k.id].deger), yeni=_kisa(k.deger), neden=k.neden) for k in sat]
 
 
@@ -544,7 +671,7 @@ def _recete_satirlari(s: Session, senaryo: int | None, urunler: dict[int, m.Urun
         urun_kodu = urunler[r.urun_id].kod if r.urun_id in urunler else None
         e = onceki[r.id]
         satir = _satir("recete", r.id, r.olusturma_zamani, r.olusturan, "recete",
-                       f"Reçete sürümü v{r.versiyon} ({r.kaynak or 'bilinmiyor'}, {adet.get(r.id, 0)} satır){'' if r.aktif else ' - pasif'}",
+                       f"Reçete sürümü v{r.versiyon} ({_RECETE_KAYNAK.get(r.kaynak, r.kaynak) if r.kaynak else 'kaynağı bilinmiyor'}, {adet.get(r.id, 0)} satır){'' if r.aktif else ' - pasif'}",
                        urun_kodu=urun_kodu, senaryo_id=r.senaryo_id, eski=None if e is None else f"v{e.versiyon}", yeni=f"v{r.versiyon}",
                        neden=r.neden)
         if r.aktif and e is not None and urun_kodu and not kilitli.get(r.senaryo_id):

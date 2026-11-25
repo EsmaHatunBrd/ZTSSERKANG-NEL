@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Percent, TrendingUp, TriangleAlert, Boxes } from "lucide-react";
+import { Percent, TrendingUp, TriangleAlert, Boxes, CalendarRange } from "lucide-react";
 import type { ApiHatasi } from "@/api/istemci";
 import type { AnalizOzeti, AnalizSatiri } from "@/api/tipler";
 import { ParaHucresi } from "@/bilesenler/ParaHucresi";
@@ -9,7 +9,7 @@ import { YuzdeHucresi } from "@/bilesenler/YuzdeHucresi";
 import { cn } from "@/lib/utils";
 import { Kart } from "@/sayfalar/dashboard/UstKartlar";
 import { useUrunaGit } from "@/yardimcilar/gezinti";
-import { D, yuzdeBicimle } from "@/yardimcilar/para";
+import { D, paraBicimle, yuzdeBicimle } from "@/yardimcilar/para";
 
 /** Artış kırmızı (maliyet yükseliyor), düşüş yeşil; 0 soluk. */
 function DegisimHucresi({ deger }: { deger: string | null }) {
@@ -42,12 +42,15 @@ interface Props {
 /**
  * Ya olursa ve zam etkisi sonucunun ortak gösterimi: özet kartları ve ürün tablosu (en çok etkilenen üstte). "Fiyat aynı kalırsa kâr",
  * satış fiyatı değiştirilmezse kalan kâr oranıdır; marj eşiğinin altındakiler işaretlenir ve süzülebilir. Satıra tıklayınca ürün ekranı açılır.
+ * Yıllık etki = fark x geçen yılın satış adedi (Kur riski ile aynı kaynak); satışı olmayan üründe "—", toplama girmez.
  */
 export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosMetin, kaynakAd }: Props) {
   const urunaGit = useUrunaGit(kaynakAd);
   const { senaryoId } = useSenaryo();
   const [yalnizEsikAlti, setYalnizEsikAlti] = useState(false);
   const esik = marjEsigi ? yuzdeBicimle(marjEsigi, 0) : "—";
+  const hesaplanan = ozet ? ozet.urun_sayisi - ozet.hatali : 0;
+  const adetYok = !!ozet && hesaplanan > 0 && ozet.adetsiz_urun >= hesaplanan;
   const gorunen = useMemo(() => (yalnizEsikAlti ? kayitlar.filter((k) => k.esik_alti) : kayitlar), [kayitlar, yalnizEsikAlti]);
 
   const sutunlar = useMemo<SutunTanimi<AnalizSatiri>[]>(
@@ -75,6 +78,12 @@ export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosM
         header: "Değişim",
         cell: (c) => <DegisimHucresi deger={c.row.original.fark_yuzde} />,
       },
+      {
+        id: "yillik_etki",
+        accessorFn: (r) => (r.yillik_etki == null ? null : Number(r.yillik_etki)),
+        header: "Yıllık etki",
+        cell: (c) => <ParaHucresi deger={c.row.original.yillik_etki ?? null} basamak={0} />,
+      },
       { accessorKey: "satis_sonra", header: "Yeni satış fiyatı", cell: (c) => <ParaHucresi deger={c.row.original.satis_sonra} /> },
       {
         id: "mevcut_fiyatla_kar",
@@ -97,12 +106,17 @@ export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosM
   return (
     <div className="flex flex-col gap-4">
       {ozet && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <Kart baslik="Ortalama maliyet değişimi" deger={ozet.ort_fark_yuzde ? yuzdeBicimle(ozet.ort_fark_yuzde) : "—"} simge={Percent} />
           <Kart
             baslik="En yüksek değişim"
             deger={ozet.en_yuksek_fark_yuzde ? yuzdeBicimle(ozet.en_yuksek_fark_yuzde) : "—"}
             simge={TrendingUp}
+          />
+          <Kart
+            baslik="Yıllık etki (geçen yılın satış adediyle)"
+            deger={adetYok ? "—" : paraBicimle(ozet.yillik_etki_toplam, "TL", 0)}
+            simge={CalendarRange}
           />
           <Kart baslik="Etkilenen ürün" deger={`${ozet.etkilenen} / ${ozet.urun_sayisi}`} simge={Boxes} />
           <Kart
@@ -117,8 +131,10 @@ export function AnalizSonucu({ ozet, kayitlar, marjEsigi, yukleniyor, hata, bosM
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          "Fiyat aynı kalırsa kâr": satış fiyatı bugünkü gibi kalırsa yeni maliyete göre kâr oranı. Ürün ekranına gitmek için satıra
-          tıklayın.
+          "Fiyat aynı kalırsa kâr": satış fiyatı bugünkü gibi kalırsa yeni maliyete göre kâr oranı. "Yıllık etki": fark × geçen yılın satış
+          adedi
+          {ozet && ozet.adetsiz_urun > 0 ? ` (${ozet.adetsiz_urun} üründe geçen yıl satışı yok: "—", toplama girmedi)` : ""}. Ürün ekranına
+          gitmek için satıra tıklayın.
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={yalnizEsikAlti} onChange={(e) => setYalnizEsikAlti(e.target.checked)} />

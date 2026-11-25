@@ -97,6 +97,52 @@ def _elle_hucreler(girdi) -> str | None:
     return "; ".join(parcalar) or None
 
 
+def _fiyat_metni(x: Decimal) -> str:
+    """Birim fiyat: binlik nokta, ondalık virgül; en az 2, en çok 4 basamak (0,3500 -> 0,35; 1,2345 aynen)."""
+    q = x.quantize(Decimal("0.0001"))
+    if q == q.quantize(Decimal("0.01")):
+        q = q.quantize(Decimal("0.01"))
+    return f"{q:,f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _dayanak_metni(d: dict) -> str:
+    fiyat = f"{_fiyat_metni(d['fiyat'])} {d['para_birimi']}"
+    if d["kaynak"] == "baska_calisma":
+        return f"{d['calisma'] or 'başka bir çalışma'} fiyatı {fiyat}"
+    return f"bu çalışmanın {d['gecerlilik_basi']:%d.%m.%Y} tarihli eski fiyatı {fiyat}"
+
+
+def _eksik_fiyat_aciklamasi(x: dict, tl) -> str:
+    """Eksik fiyattan etkilenen ürünün satırı: tahmin varsa tutar ve dayanak(lar), dayanağı olmayan malzemeler için 'tahmin yok'."""
+    malz = x["malzemeler"]
+    metin = f"{x['satir']} reçete satırının fiyatı yok ({', '.join(malz[:4])}{' …' if len(malz) > 4 else ''}); "
+    dayanakli = [(k, d) for k, d in x["dayanaklar"].items() if d is not None]
+    dayanaksiz = [k for k, d in x["dayanaklar"].items() if d is None]
+    if x["tahmini_eksik_tl"] is None:
+        neden = "başka fiyat kaydı bulunamadı" if not dayanakli else "tahmini fiyatla hesap yapılamadı"
+        return metin + f"tahmin yok: {neden}; bugünkü maliyet {tl(x['maliyet_tl'])} TL bu satırlar olmadan hesaplandı"
+    dayanak = "; ".join((f"{k}: " if len(malz) > 1 else "") + _dayanak_metni(d) for k, d in dayanakli)
+    metin += f"tahmini eksik maliyet ≈ {tl(x['tahmini_eksik_tl'])} TL (dayanak: {dayanak})"
+    if x["tahmini_yillik_tl"] is not None:
+        metin += f", geçen yılın satış adediyle yıllık ≈ {tl(x['tahmini_yillik_tl'])} TL"
+    if dayanaksiz:
+        metin += f"; {', '.join(dayanaksiz)} için tahmin yok: başka fiyat kaydı bulunamadı"
+    return metin
+
+
+def _eksik_fiyat_ozeti(etkiler: list[dict], tl) -> str:
+    """Kontrol açıklamasına eklenen tahmini toplam (birim maliyet toplamı; yıllık adet olanlarda yıllık toplam)."""
+    tahminli = [x for x in etkiler if x["tahmini_eksik_tl"] is not None]
+    if not tahminli:
+        return ""
+    metin = (f" Tahmini toplam: {len(tahminli)} üründe birim maliyetler toplam ≈ {tl(sum((x['tahmini_eksik_tl'] for x in tahminli), Decimal(0)))} TL eksik")
+    yillik = [x for x in tahminli if x["tahmini_yillik_tl"] is not None]
+    if yillik:
+        metin += (f"; geçen yılın satış adediyle yıllık ≈ {tl(sum((x['tahmini_yillik_tl'] for x in yillik), Decimal(0)))} TL"
+                  f" ({len(yillik)} üründe)")
+    return metin + ". Tahminler başka bir fiyat kaydına dayanır; kesin değildir, fiyat girilince kaybolur."
+
+
 def _kontrol(kod: str, baslik: str, aciklama: str, cozum: tuple[str, str], ogeler: list[dict], agir: bool = False,
              bilgi: bool = False) -> dict:
     """bilgi=True: kayıt varsa durum 'bilgi' (sorun değil, bilinmesi gereken); yoksa 'tamam'."""
@@ -167,11 +213,9 @@ def kontroller(s: Session, senaryo_id: int, tarih: date | None = None) -> dict:
     def _tl(x: Decimal) -> str:
         return f"{x.quantize(Decimal('0.01')):,}".replace(",", "X").replace(".", ",").replace("X", ".")
 
-    etki = [{"etiket": f"{x['kod']} · {urunler[x['kod']].ad}",
-             "aciklama": f"{x['satir']} reçete satırının fiyatı yok ({', '.join(x['malzemeler'][:4])}{' …' if len(x['malzemeler']) > 4 else ''}); "
-                         + (f"maliyet en az {_tl(x['tahmini_eksik_tl'])} TL eksik (başka çalışmadaki fiyatla tahmin)" if x["tahmini_eksik_tl"] is not None
-                            else f"bugünkü maliyet {_tl(x['maliyet_tl'])} TL bu satırlar olmadan hesaplandı"),
-             "yol": _urun_yolu(x["kod"])} for x in analiz_servisi.eksik_fiyat_etkisi(s, sen.id, urun_fiyatsiz)]
+    etkiler = analiz_servisi.eksik_fiyat_etkisi(s, sen.id, urun_fiyatsiz, tarih)
+    etki = [{"etiket": f"{x['kod']} · {urunler[x['kod']].ad}", "aciklama": _eksik_fiyat_aciklamasi(x, _tl), "yol": _urun_yolu(x["kod"])}
+            for x in etkiler]
     esik, alti = analiz_servisi.hedef_alti(s, sen.id, tarih)
     esik_metni = f"%{(esik * 100).normalize():f}".replace(".", ",")
     hedef = [{"etiket": f"{x['kod']} · {x['ad']}", "aciklama": f"kâr oranı %{(x['kar_orani'] * 100).normalize():f}".replace(".", ",") + f" (eşik {esik_metni})",
@@ -185,7 +229,7 @@ def kontroller(s: Session, senaryo_id: int, tarih: date | None = None) -> dict:
         _kontrol("fiyatsiz", "Fiyatı olmayan malzeme", "Reçetede kullanılan ama fiyatı olmayan malzemeler 0 TL sayılıyor; maliyet eksik çıkar.",
                  ("Malzeme Fiyatları (yalnız fiyatsızlar)", "/fiyatlar?fiyatsiz=1"), fiyatsiz_ogeler),
         _kontrol("eksik_fiyat_etkisi", "Eksik fiyattan etkilenen ürün", "Fiyatı olmayan malzemeler bu ürünlerin maliyetini eksik gösteriyor; "
-                 "en çok etkilenen üstte.", ("Malzeme Fiyatları (yalnız fiyatsızlar)", "/fiyatlar?fiyatsiz=1"), etki),
+                 "en çok etkilenen üstte." + _eksik_fiyat_ozeti(etkiler, _tl), ("Malzeme Fiyatları (yalnız fiyatsızlar)", "/fiyatlar?fiyatsiz=1"), etki),
         _kontrol("hedef_alti", "Hedef marjın altındaki ürün", f"Kâr oranı {esik_metni} eşiğinin altında girilmiş ürünler. Eşik Parametreler'de "
                  "(marj_esigi) değiştirilebilir; satış geçmişi yüklenince gerçek satış fiyatıyla da kıyaslanacak.", ("Parametreler", "/parametreler"), hedef),
         _kontrol("malzeme_karti", "Eksik malzeme kartı bilgisi", "Para birimi ya da Ziraat/Satın alma bayrağı eksik veya çelişkili; "

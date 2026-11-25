@@ -11,7 +11,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fiyat_motoru.hesapla import urun_maliyeti
-from fiyat_motoru.modeller import MaliyetSonucu
+from fiyat_motoru.modeller import GiderOranlari, MaliyetSonucu, Parametreler, UrunGirdisi
 from fiyat_motoru.para import SIFIR
 from ..depo import modeller as m
 from . import fiyat_servisi, hesap_servisi as hs
@@ -158,7 +158,13 @@ def _parametre_satirlari(ca: hs.HesapCiktisi, cb: hs.HesapCiktisi) -> list[dict]
 
 def ayristir(ca: hs.HesapCiktisi, cb: hs.HesapCiktisi, malz_a: dict, malz_b: dict) -> list[dict]:
     """Zincirleme ikame (modül belgesi). Her adım {kaynak, etiket, fark}: finansman dahil maliyet TL üzerindeki etki."""
-    ga, gb, oa, ob, pa, pb = ca.girdi, cb.girdi, ca.oranlar, cb.oranlar, ca.parametreler, cb.parametreler
+    return ayristir_girdiler(ca.girdi, malz_a, ca.oranlar, ca.parametreler, cb.girdi, malz_b, cb.oranlar, cb.parametreler)
+
+
+def ayristir_girdiler(ga: UrunGirdisi, malz_a: dict, oa: GiderOranlari, pa: Parametreler,
+                      gb: UrunGirdisi, malz_b: dict, ob: GiderOranlari, pb: Parametreler) -> list[dict]:
+    """`ayristir`ın motor girdileriyle çalışan çekirdeği (canlı hesap ya da kayıtlı hesabın girdi anlık görüntüsü). `malz_b` A reçetesindeki
+    malzemeleri de içermeli (fiyat adımı A reçetesini B fiyatlarıyla hesaplar)."""
     adimlar = [
         ("fiyat", ga, malz_b, oa, pa),
         ("recete", replace(ga, recete=gb.recete), malz_b, oa, pa),
