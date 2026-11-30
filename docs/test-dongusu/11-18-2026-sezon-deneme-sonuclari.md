@@ -233,3 +233,25 @@ Betik: `test-dongusu/deneme/11-25-2026-smm-ekle-degistir-sil.py`, uydurma Ekim 2
 - SMM ekle, değiştir, sil: 32 / 32
 - Arayüz testleri: 679 / 679
 - Backend tam koşu: hatasız
+
+## Canias raporlarıyla teslim öncesi son deneme (30.11.2026)
+
+Serkan Bey'in 27.11.2026'da gönderdiği beş Canias raporu (Alımlar Özet / Detay, Stok Raporu Özet / Detay, Satış Raporu) uygulamaya olduğu gibi yükleniyor. Dosyalar postadan metin olarak alınıp aynı düzende yeniden kuruldu (`docs/ozel/11-30-2026-serkan-bey-canias-ornekleri/`, git dışı; Detay ve Satış raporları kesik).
+
+| Deneme | Sonuç |
+|---|---|
+| Gerçek Canias dosyalarıyla yükle / önizle / geri al (`11-30-2026-canias-gercek-dosya-denemesi.py`) | 17 / 17 |
+| Gerçek dosyalarla arayüz (`11-30-2026-canias-arayuz-denemesi.cjs`) | 7 / 7 |
+| Canias düzeninde uydurma veri, kodlar eşleşir (`11-30-2026-canias-hizli-deneme.py`) | 21 / 21 |
+| Yeni sezonu sıfırdan kuru koşu | 206 / 206 |
+| Birim fiyat girişi | 226 / 226 |
+| SMM ekle, değiştir, sil | 32 / 32 |
+| Geri düğmesi | 9 / 9 |
+| Backend tam koşu | 781 / 781 |
+| Arayüz testleri | 683 / 683 |
+
+**Gerçek dosyaların ortaya çıkardığı ve düzeltilen:** H.… hizmet kodları Özet'te milyarlarca TL'lik sahte alım üretiyordu (artık alınmaz); Alımlar Detay birkaç ayı kapsıyordu (artık yalnız dönem ayı alınır); Satış Geçmişi önizlemesinde atlanan satır sayısı 0 görünüyordu.
+
+**Seçilen varsayılanlar (doğrulanmalı, yüklemeyi durdurmaz):** SMM alımına masraf dahil; Özet'teki masraf birim başına TL (gerçek veride Detay'la doğrulandı); fiyat çalışmasında son alış fiyatı, masrafsız; tüm fatura ve belge tipleri sayılır; Canias kayıt stoku dönem sonu stok yerine geçer; "Rapor PB." birim maliyet.
+
+**Doğrulanamayan:** ürün / malzeme kodlarının canlı veriyle eşleşmesi (test veritabanı uydurma). Teslimde ilk iş: canlıda Satış Raporu'nu Önizle ile açıp "ürün kartıyla eşleşmedi" sayısına bakmak.

@@ -10,7 +10,7 @@ TUTTU  · 2 yeni stok kalemi açıldı · HTTP 201
 TUTTU  · 2 yeni kalem Stok sayfasında
 TUTTU  · 2 yeni kalemin sarf tutarı = 60 × 10 TL · ekran 600.00 · beklenen 600.00
 TUTTU  · 2 SMM özeti ilk madde 600 TL arttı · ekran 600.00 · beklenen 600.00
-TUTTU  · 2 aynı kodla ikinci kalem reddedildi (409) · 99.99.901 kodu bu dönemde zaten var.
+TUTTU  · 2 aynı kodla ikinci kalem reddedildi (409) · 99.99.903 kodu bu dönemde zaten var.
 TUTTU  · 2 kalem sıfırlanınca toplamlar eski haline döndü · her şey eski haline döndü
 TUTTU  · 3 gider mizanı 720 +100.000 TL kaydedildi · HTTP 200 
 TUTTU  · 3 Gider dağıtımı: 720 mizan tutarı +100.000 · ekran 100000.00 · beklenen 100000.00
