@@ -166,14 +166,17 @@ def test_xlsx_sayi_hucresi_belirsiz_degil(istemci):
     assert r.status_code == 200, r.text
 
 
-def test_en_fazla_20000_satir(istemci, oturum):
+def test_en_fazla_satir_siniri(istemci, oturum):
+    """30.11.2026: sınır 20.000'den 100.000'e çıktı (Canias Satış Raporu bir yılda 20.000 satırı aşabilir)."""
+    from backend.servisler.satis_okuyucu import MAKS_SATIR
+    assert MAKS_SATIR == 100000
     c = istemci; _urunler(c)
     satir = "TST-1;X;2025-01-01;1;TL;1\n"
-    r = _yukle(c, (BASLIK + "\n" + satir * 20001).encode("utf-8"), "buyuk.csv")
-    assert r.status_code == 422 and "20000" in r.json()["mesaj"]
+    r = _yukle(c, (BASLIK + "\n" + satir * (MAKS_SATIR + 1)).encode("utf-8"), "buyuk.csv")
+    assert r.status_code == 422 and str(MAKS_SATIR) in r.json()["mesaj"]
     assert oturum.query(m.SatisGecmisi).count() == 0
-    r = _yukle(c, (BASLIK + "\n" + satir * 20000).encode("utf-8"), "sinir.csv")
-    assert r.status_code == 200 and r.json()["eklenen"] == 20000
+    r = _yukle(c, (BASLIK + "\n" + satir * MAKS_SATIR).encode("utf-8"), "sinir.csv")
+    assert r.status_code == 200 and r.json()["eklenen"] == MAKS_SATIR
 
 
 def test_toplu_yukleme_tek_denetim_kaydi(istemci, oturum):

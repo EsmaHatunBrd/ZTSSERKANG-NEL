@@ -1138,7 +1138,7 @@ export interface paths {
         put?: never;
         /**
          * Yukle
-         * @description CSV/xlsx yükler. Tek işlem: herhangi bir satır hatalıysa 422 döner (`alanlar.hatalar` = [{satir_no, mesaj}]) ve hiçbir satır yazılmaz.
+         * @description CSV/xlsx yükler (uygulama şablonu ya da Canias Satış Raporu dökümü olduğu gibi). Tek işlem: herhangi bir satır hatalıysa 422 döner (`alanlar.hatalar` = [{satir_no, mesaj}]) ve hiçbir satır yazılmaz.
          *     Sistemde zaten kayıtlı satırlar (ürün, müşteri, tarih, fiyat, adet) atlanır.
          */
         post: operations["yukle_api_v1_satis_gecmisi_yukle_post"];
@@ -6822,6 +6822,8 @@ export interface components {
             adet: string;
             /** Olusturan */
             olusturan: string;
+            /** Belge Tipi */
+            belge_tipi?: string | null;
         };
         /** SatisGiris */
         SatisGiris: {
@@ -6870,6 +6872,18 @@ export interface components {
             /** Hatalar */
             hatalar: components["schemas"]["SatisYuklemeHatasi"][];
             ozet: components["schemas"]["YuklemeOzeti"];
+            /**
+             * Belge Tipleri
+             * @default {}
+             */
+            belge_tipleri: {
+                [key: string]: number;
+            };
+            /**
+             * Urunle Eslesmeyen
+             * @default 0
+             */
+            urunle_eslesmeyen: number;
         };
         /** SatisYuklemeHatasi */
         SatisYuklemeHatasi: {
@@ -6889,6 +6903,18 @@ export interface components {
              * @default 0
              */
             atlanan_kayitli: number;
+            /**
+             * Belge Tipleri
+             * @default {}
+             */
+            belge_tipleri: {
+                [key: string]: number;
+            };
+            /**
+             * Uyarilar
+             * @default []
+             */
+            uyarilar: string[];
         };
         /** SenaryoCikis */
         SenaryoCikis: {

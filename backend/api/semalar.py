@@ -1234,6 +1234,7 @@ class SatisCikis(BaseModel):
     para_birimi: str
     adet: str
     olusturan: str
+    belge_tipi: str | None = None             # Canias Satış Belge Tipi (F01, F21 ...); şablondan/elle eklenende boş
 
 
 class SatisListesi(BaseModel):
@@ -1250,6 +1251,8 @@ class SatisYuklemeOzeti(BaseModel):
     eklenen: int
     hatalar: list[SatisYuklemeHatasi]
     atlanan_kayitli: int = 0                  # sistemde zaten kayıtlı olduğu için eklenmeyen satır
+    belge_tipleri: dict[str, int] = {}        # Canias raporunda belge tipine göre okunan satır (şablonda boş)
+    uyarilar: list[str] = []                  # ör. F01/F21 dışı belge tipleri doğrulanmalı
 
 
 class SatisOnizleme(BaseModel):
@@ -1259,6 +1262,8 @@ class SatisOnizleme(BaseModel):
     kayitli: int
     hatalar: list[SatisYuklemeHatasi]
     ozet: YuklemeOzeti
+    belge_tipleri: dict[str, int] = {}        # Canias raporunda belge tipine göre okunan satır (şablonda boş)
+    urunle_eslesmeyen: int = 0                # ürün kartı bulunamayan satır (bu satırlar hatalar içinde de listelenir)
 
 
 # ---------------------------------------------------------------- Karşılaştırma (Faz 5 T3)

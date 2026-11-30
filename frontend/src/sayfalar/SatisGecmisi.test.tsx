@@ -123,6 +123,23 @@ describe("SatisGecmisi (Faz 5 T2)", () => {
     expect(istekler.yukle).toBe(1);
   });
 
+  it("Canias Satış Raporu yüklemesinde belge tipi uyarılarını gösterir", async () => {
+    const { durum } = kur();
+    durum.yuklemeYaniti = HttpResponse.json({
+      eklenen: 4,
+      hatalar: [],
+      atlanan_kayitli: 0,
+      belge_tipleri: { F01: 1, F08: 1, F21: 2 },
+      uyarilar: ["Canias Satış Raporu düzeni tanındı: F01: 1 satır, F08: 1 satır, F21: 2 satır.", "F08 belge tipi doğrulanmalı"],
+    });
+    await screen.findByText("ORNEK-001");
+    await userEvent.upload(screen.getByLabelText("Dosya seç"), new File(["x"], "satis-raporu.xlsx"));
+    await userEvent.click(screen.getByRole("button", { name: "Yükle" }));
+    expect(await screen.findByRole("status", { name: "Yükleme sonucu" })).toHaveTextContent("4 satır eklendi");
+    const liste = screen.getByRole("list", { name: "Yükleme uyarıları" });
+    expect(within(liste).getByText("F08 belge tipi doğrulanmalı")).toBeInTheDocument();
+  });
+
   it("yükleme hatasında satır numaralı hata listesini gösterir", async () => {
     const { durum } = kur();
     durum.yuklemeYaniti = HttpResponse.json(

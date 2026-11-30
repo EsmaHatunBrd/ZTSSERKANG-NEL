@@ -218,6 +218,7 @@ class SatisGecmisi(Base, Ortak):
     fiyat: Mapped[Decimal] = mapped_column(ParaTipi)
     para_birimi: Mapped[str] = mapped_column(String(4))
     adet: Mapped[Decimal] = mapped_column(ParaTipi)
+    belge_tipi: Mapped[str | None] = mapped_column(String(8))   # Canias Satış Belge Tipi (F01, F21, F08 ...); şablondan/elle gelende boş
 
 
 class ListeFiyati(Base, Ortak):

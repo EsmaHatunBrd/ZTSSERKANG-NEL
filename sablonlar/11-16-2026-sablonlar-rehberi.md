@@ -199,9 +199,14 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
     - İLK veri sayfası okunur; başlık satırı ilk 30 satırda aranır. Sütunlar BAŞLIK ADIYLA bulunur (sıra serbest; 'Ürün Kodu', 'urun_kodu', 'URUNKODU' aynı; eş anlamlılar: Müşteri = Cari, Tarih = Fatura Tarihi, Fiyat = Birim Fiyat, Para Birimi = Döviz, Adet = Miktar).
     - Altı başlık da zorunludur: urun_kodu, musteri, tarih, fiyat, para_birimi, adet. .csv (; ya da ,) da kabul edilir.
     - Tarih: Excel tarih hücresi, YYYY-AA-GG ya da GG.AA.YYYY. Sayı: Excel sayı hücresi, 1234.56, 1234,56 ya da 1.234,56.
-    - Tek işlem: herhangi bir satır hatalıysa hiçbir satır eklenmez, hatalar satır numarasıyla listelenir. En çok 20.000 satır.
+    - Tek işlem: herhangi bir satır hatalıysa hiçbir satır eklenmez, hatalar satır numarasıyla listelenir. En çok 100.000 satır ve 20 MB (30.11.2026'ya kadar 20.000 satır / 10 MB).
     - Yükleme ekler; sistemde aynısı (ürün, müşteri, tarih, fiyat, adet) olan satırlar ATLANIR: aynı dosyayı iki kez yüklemek satırları ikilemez ('Önizle' kaç satırın zaten kayıtlı olduğunu gösterir). Son yükleme geri alınabilir (eklenen satırlar silinir).
     - Uygulamadaki 'Şablonu indir' bağlantısı aynı başlıkları verir.
+- **Canias Satış Raporu olduğu gibi yüklenebilir (30.11.2026):** Canias'tan alınan Satış Raporu dökümü (sayfa `IASSALHEADLIST`, 50 sütun) hiç düzenlenmeden aynı karta yüklenir. Başlık satırında Malzeme + Satış Fiyatı + P. Br. + Başlangıç Tarihi birlikte varsa dosya Canias düzeni sayılır.
+    - Okunan sütunlar (yalnız bunlar): Malzeme → ürün kodu · Müşteri (müşteri KODU) → müşteri · Başlangıç Tarihi → tarih (Excel tarihi ya da seri gün sayısı, ör. 46317 = 22.10.2026) · Satış Fiyatı ÷ Fiyat Faktörü → fiyat (faktör boş/0 ise 1; yuvarlama yok) · P. Br. → para birimi · Miktar → adet · Satış Belge Tipi → satırda saklanır (ileride süzgeç için).
+    - Okunmayan ve saklanmayan sütunlar: Müşteri Adı, Posta Kodu, Fatura Alıcı Adı, Mal Alıcı Adı, Ülke ve diğerleri (KVKK veri en azı). İki 'Genel Toplam' sütunu sorun çıkarmaz (okunmaz).
+    - 'Önizle' belge tipine göre satır sayısını gösterir (ör. F01: 120, F21: 340, F08: 3). F01/F21 dışındaki tipler (F08, F41 ...) iade/numune olabilir: şimdilik satış olarak eklenir, uyarıda 'doğrulanmalı' yazar.
+    - Ürün kartı olmayan kodlar (PLT, H, 10.… gibi palet ve hammadde satırları) hata sayılmaz, ATLANIR; önizlemede ve yükleme sonucunda kaç satırın atlandığı yazılır. Eksi Miktar (iade olabilir) satırı hatalı sayılır; hatalı satır varken hiçbir satır eklenmez. (Kendi şablonumuzda ürün kartı olmayan kod hâlâ 'ürün bulunamadı' hatasıdır.)
 - **Sık hatalar:**
     - Belirsiz sayı: '2.000' (nokta + 3 hane, virgülsüz) ve '1,234.56' reddedilir; Excel sayı hücresi kullanın.
     - Para birimini 'TRY' ya da '₺' yazmak: TL, USD, EUR, GBP, CHF, RUB, ZAR'dan biri olmalı.

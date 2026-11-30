@@ -55,9 +55,10 @@ export function SatisYuklemeKarti({ baslik = "Dosyadan yükle" }: { baslik?: str
         {baslik}
       </h2>
       <p className="text-sm text-muted-foreground">
-        Şablonu indirip doldurun, CSV ya da xlsx olarak yükleyin. Sütunlar: ürün kodu, müşteri, tarih, fiyat, para birimi, adet. Yüklenen
-        satırlar listeye eklenir; sistemde aynısı (ürün, müşteri, tarih, fiyat, adet) olan satırlar atlanır. Hatalı satır varsa hiçbir satır
-        eklenmez ve hatalar aşağıda listelenir.
+        Şablonu indirip doldurun, CSV ya da xlsx olarak yükleyin. Sütunlar: ürün kodu, müşteri, tarih, fiyat, para birimi, adet. Canias
+        Satış Raporu dökümü de olduğu gibi yüklenebilir (Malzeme, Müşteri kodu, Başlangıç Tarihi, Satış Fiyatı ÷ Fiyat Faktörü, P. Br.,
+        Miktar okunur; müşteri adı okunmaz). Yüklenen satırlar listeye eklenir; sistemde aynısı (ürün, müşteri, tarih, fiyat, adet) olan
+        satırlar atlanır. Hatalı satır varsa hiçbir satır eklenmez ve hatalar aşağıda listelenir.
       </p>
       <YuklemeYardimi />
       <SonYuklemeSeridi
@@ -105,7 +106,7 @@ export function SatisYuklemeKarti({ baslik = "Dosyadan yükle" }: { baslik?: str
       </div>
       <p className="text-xs text-muted-foreground">
         Sayı biçimi: 1234.56 veya 1.234,56; &quot;2.000&quot; (virgülsüz, noktadan sonra 3 hane) belirsiz sayılıp reddedilir. En fazla
-        20.000 satır.
+        100.000 satır, 20 MB.
       </p>
       {onizle.data && (
         <section aria-label="Önizleme" className="flex flex-col gap-1 rounded-md border p-3">
@@ -131,6 +132,16 @@ export function SatisYuklemeKarti({ baslik = "Dosyadan yükle" }: { baslik?: str
             {ozet.eklenen} satır eklendi.
             {(ozet.atlanan_kayitli ?? 0) > 0 && ` ${ozet.atlanan_kayitli} satır zaten kayıtlı olduğu için atlandı.`}
           </p>
+        )}
+        {ozet && (ozet.uyarilar ?? []).length > 0 && (
+          <ul
+            aria-label="Yükleme uyarıları"
+            className="mt-2 list-disc rounded-md bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            {(ozet.uyarilar ?? []).map((u, i) => (
+              <li key={i}>{u}</li>
+            ))}
+          </ul>
         )}
         {yukle.error && (
           <div

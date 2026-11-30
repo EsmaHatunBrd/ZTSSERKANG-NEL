@@ -3,20 +3,24 @@
 Çıktı satırları `{satir_no, urun_kodu, musteri, tarih, fiyat, para_birimi, adet, hatalar}` biçimindedir;
 ayrıştırılamayan hücre `None` olur ve `hatalar` listesine Türkçe mesaj eklenir (satır atlanmaz, sessizce düşmez).
 Sayı biçimi: virgül varsa `1.234,56`, yoksa `1234.56` (tek nokta ondalık, birden çok nokta binlik).
+
+İki dosya düzeni tanınır: (1) uygulamanın şablonu (urun_kodu, musteri, tarih, fiyat, para_birimi, adet; eş anlamlılarla),
+(2) Canias "Satış Raporu" dökümü olduğu gibi (başlıkta Malzeme + Satış Fiyatı + P. Br. + Başlangıç Tarihi). Canias düzeninde
+yalnız eşlenen sütunlar okunur (KVKK veri en azı: Müşteri Adı, adres, posta kodu vb. hiç okunmaz); satırlara `belge_tipi` eklenir.
 """
 import csv
 import io
 import re
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from .hatalar import DogrulamaHatasi
 
 BASLIKLAR = ("urun_kodu", "musteri", "tarih", "fiyat", "para_birimi", "adet")
-MAKS_BAYT = 10 * 1024 * 1024
-MAKS_SATIR = 20000
+MAKS_BAYT = 20 * 1024 * 1024   # Canias Satış Raporu bir yıllık dökümü ~3 MB xlsx
+MAKS_SATIR = 100000            # Canias raporu 20.000 satırı aşabilir; süre/bellek ölçümü: tests/backend/test_satis_canias_raporu.py
 _TR = str.maketrans({"İ": "i", "I": "i", "ı": "i", "ü": "u", "Ü": "u", "ö": "o", "Ö": "o", "ç": "c", "Ç": "c", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g"})
 
 
@@ -24,8 +28,6 @@ def _baslik_anahtari(b) -> str:
     """Büyük/küçük ve Türkçe harf duyarsız; `Ürün Kodu`, `urun_kodu`, `URUNKODU` aynı anahtar."""
     metin = str(b or "").translate(_TR).lower()
     return "".join(c for c in metin if c.isalnum())
-
-
 
 
 def _tarih(v) -> date | None:
@@ -155,6 +157,99 @@ def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None,
     return sonuc
 
 
+# ---------------------------------------------------------------- Canias "Satış Raporu" (IASSALHEADLIST) olduğu gibi
+CANIAS_IMZA = ("Malzeme", "Satış Fiyatı", "P. Br.", "Başlangıç Tarihi")   # bu dört başlık birlikte varsa Canias düzeni
+# alan -> Canias başlığı. Yalnız bunlar okunur; diğer 40+ sütun (Müşteri Adı, Posta Kodu, Fatura Alıcı Adı ...) hiç okunmaz.
+CANIAS_SUTUNLARI = {"urun_kodu": "Malzeme", "musteri": "Müşteri", "tarih": "Başlangıç Tarihi", "fiyat": "Satış Fiyatı",
+                    "fiyat_faktoru": "Fiyat Faktörü", "para_birimi": "P. Br.", "adet": "Miktar", "belge_tipi": "Satış Belge Tipi"}
+CANIAS_ISTEGE_BAGLI = ("fiyat_faktoru", "belge_tipi")
+_EXCEL_SIFIR = date(1899, 12, 30)   # Excel seri gün sayısı tabanı (1900 artık yıl hatası dahil; 61 ve sonrası doğru)
+
+
+def canias_mi(baslik) -> bool:
+    anahtarlar = {_baslik_anahtari(h) for h in baslik or ()}
+    return all(_baslik_anahtari(b) in anahtarlar for b in CANIAS_IMZA)
+
+
+def _canias_sutunlari(baslik) -> dict[str, int]:
+    """alan -> sütun sırası; aynı adlı başlık birden çok kez varsa (ör. iki 'Genel Toplam') İLKİ alınır."""
+    anahtarlar = [_baslik_anahtari(h) for h in baslik]
+    sutun, eksik = {}, []
+    for alan, ad in CANIAS_SUTUNLARI.items():
+        k = _baslik_anahtari(ad)
+        i = next((j for j, a in enumerate(anahtarlar) if a == k), None)
+        if i is None:
+            if alan not in CANIAS_ISTEGE_BAGLI:
+                eksik.append(ad)
+        else:
+            sutun[alan] = i
+    if eksik:
+        raise DogrulamaHatasi(f"Canias Satış Raporu düzeninde şu sütunlar bulunamadı: {', '.join(eksik)}.",
+                              {"eksik_sutunlar": eksik, "eksik_basliklar": eksik, "beklenen": list(CANIAS_SUTUNLARI.values())}, kod="eksik_sutun")
+    return sutun
+
+
+def _canias_tarih(v) -> date | None:
+    """Excel seri gün sayısı (46317 = 22.10.2026), tarih hücresi ya da metin (GG.AA.YYYY / YYYY-AA-GG)."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if v != int(v) or not 61 <= v <= 2958465:
+            return None
+        return _EXCEL_SIFIR + timedelta(days=int(v))
+    metin = str(v or "").strip()
+    if re.fullmatch(r"\d{5}", metin):   # CSV'ye düşmüş seri sayı
+        return _canias_tarih(int(metin))
+    return _tarih(v)
+
+
+def _canias_satir(no: int, ham: dict) -> dict:
+    """fiyat = Satış Fiyatı ÷ Fiyat Faktörü (boş/0 ise 1); Decimal, yuvarlama yok."""
+    hatalar = []
+    tarih = _canias_tarih(ham.get("tarih"))
+    if tarih is None:
+        hatalar.append("Başlangıç Tarihi geçersiz (Excel tarihi, GG.AA.YYYY veya YYYY-AA-GG)")
+    fiyat, adet = _sayi_alani(ham, "fiyat", hatalar), _sayi_alani(ham, "adet", hatalar)
+    try:
+        faktor = _sayi(ham.get("fiyat_faktoru"))
+    except BelirsizSayi:
+        faktor = None
+        hatalar.append(f"Fiyat Faktörü belirsiz sayı '{str(ham.get('fiyat_faktoru')).strip()}'")
+    if faktor is None or faktor == 0:
+        faktor = Decimal(1)
+    elif faktor < 0:
+        hatalar.append("Fiyat Faktörü eksi olamaz")
+        faktor = Decimal(1)
+    if fiyat is not None:
+        fiyat = fiyat / faktor
+    if adet is not None and adet < 0:
+        hatalar.append("Miktar eksi (iade olabilir — doğrulanmalı); satış geçmişine eklenmez")
+    belge = str(ham.get("belge_tipi") or "").strip().upper() or None
+    return {"satir_no": no, "urun_kodu": str(ham.get("urun_kodu") or "").strip(), "musteri": str(ham.get("musteri") or "").strip(),
+            "tarih": tarih, "fiyat": fiyat, "para_birimi": str(ham.get("para_birimi") or "").strip().upper(), "adet": adet,
+            "belge_tipi": belge[:8] if belge else None, "kaynak": "canias", "hatalar": hatalar}
+
+
+def _canias_satirlara(baslik: list, govde) -> list[dict]:
+    sutun = _canias_sutunlari(baslik)
+    sonuc = []
+    for no, hucreler in govde:
+        if no - 1 > MAKS_SATIR:
+            raise DogrulamaHatasi(f"En fazla {MAKS_SATIR} satır yüklenebilir.", {"en_fazla_satir": MAKS_SATIR})
+        ham = {ad: (hucreler[i] if i < len(hucreler) else None) for ad, i in sutun.items()}
+        if all(v is None or str(v).strip() == "" for v in ham.values()):
+            continue
+        sonuc.append(_canias_satir(no, ham))
+    if not sonuc:
+        raise DogrulamaHatasi("Dosyada veri satırı yok; mevcut veri değiştirilmedi.", kod="bos_dosya")
+    return sonuc
+
+
+def _tabloya(baslik: list, govde, **bicim) -> list[dict]:
+    """Varsayılan (satış geçmişi) biçimde Canias Satış Raporu başlığı tanınırsa Canias eşlemesi, değilse şablon okuyucusu."""
+    if not bicim and canias_mi(baslik):
+        return _canias_satirlara(baslik, govde)
+    return _satirlara(baslik, govde, **bicim)
+
+
 def _csv_oku(icerik: bytes, **bicim) -> list[dict]:
     try:
         metin = icerik.decode("utf-8-sig")
@@ -166,7 +261,7 @@ def _csv_oku(icerik: bytes, **bicim) -> list[dict]:
     ayirac = ";" if ilk.count(";") >= ilk.count(",") and ";" in ilk else ","
     okuyucu = csv.reader(io.StringIO(metin), delimiter=ayirac)
     baslik = next(okuyucu)
-    return _satirlara(baslik, ((i, r) for i, r in enumerate(okuyucu, start=2)), **bicim)
+    return _tabloya(baslik, ((i, r) for i, r in enumerate(okuyucu, start=2)), **bicim)
 
 
 def _xlsx_oku(icerik: bytes, sablon: str = "satis_gecmisi", **bicim) -> list[dict]:
@@ -183,7 +278,7 @@ def _xlsx_oku(icerik: bytes, sablon: str = "satis_gecmisi", **bicim) -> list[dic
         baslik = next(satirlar, None)
         if baslik is None:
             raise DogrulamaHatasi("Dosya boş.")
-        return _satirlara(list(baslik), ((i, list(r)) for i, r in enumerate(satirlar, start=2)), **bicim)
+        return _tabloya(list(baslik), ((i, r) for i, r in enumerate(satirlar, start=2)), **bicim)
     finally:
         wb.close()
 
@@ -191,7 +286,7 @@ def _xlsx_oku(icerik: bytes, sablon: str = "satis_gecmisi", **bicim) -> list[dic
 def oku(icerik: bytes, dosya_adi: str = "", **bicim) -> list[dict]:
     """`bicim`: `_satirlara` seçenekleri (basliklar, satir_fn, istege_bagli); verilmezse satış geçmişi biçimi."""
     if len(icerik) > MAKS_BAYT:
-        raise DogrulamaHatasi("Dosya 10 MB'den büyük.")
+        raise DogrulamaHatasi(f"Dosya {MAKS_BAYT // (1024 * 1024)} MB'den büyük.")
     ad = (dosya_adi or "").lower()
     sablon = bicim.pop("sablon", "satis_gecmisi")   # şablon kimliği (yanlış ekrana yüklenen şablonu tanımak için)
     if ad.endswith(".csv") or (not ad.endswith(".xlsx") and not icerik.startswith(b"PK")):

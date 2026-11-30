@@ -9,6 +9,9 @@ from .hatalar import BulunamadiHatasi, DogrulamaHatasi
 
 PARA_BIRIMLERI = ("TL", "USD", "EUR", "GBP", "CHF", "RUB", "ZAR")
 MAKS_MUSTERI = 200
+# Canias Satış Belge Tipi: F01 (yurt içi) ve F21 (ihracat) satış faturası olarak gözlendi. Diğerleri (F08, F41 ...) iade/numune
+# olabilir — DOĞRULANMALI. Şimdilik hepsi okunur ve yazılır; önizlemede tipe göre sayı ve uyarı gösterilir, tip satırda saklanır.
+BILINEN_BELGE_TIPLERI = ("F01", "F21")
 
 
 def _hatalar(urun, musteri, tarih, fiyat, para_birimi, adet, degerler: bool = True) -> list[str]:
@@ -41,9 +44,15 @@ def _urun(s: Session, kod: str) -> m.Urun | None:
     return s.scalar(select(m.Urun).where(m.Urun.kod == (kod or "").strip()))
 
 
+def _nesne(urun: m.Urun, musteri: str, tarih: date, fiyat: Decimal, para_birimi: str, adet: Decimal, kullanici: str,
+           belge_tipi: str | None = None) -> m.SatisGecmisi:
+    return m.SatisGecmisi(urun_id=urun.id, musteri=musteri.strip(), tarih=tarih, fiyat=fiyat, para_birimi=para_birimi, adet=adet,
+                          olusturan=kullanici, belge_tipi=belge_tipi)
+
+
 def _yaz(s: Session, urun: m.Urun, musteri: str, tarih: date, fiyat: Decimal, para_birimi: str, adet: Decimal, kullanici: str, denetim: bool = True,
          neden: str | None = None) -> m.SatisGecmisi:
-    k = m.SatisGecmisi(urun_id=urun.id, musteri=musteri.strip(), tarih=tarih, fiyat=fiyat, para_birimi=para_birimi, adet=adet, olusturan=kullanici)
+    k = _nesne(urun, musteri, tarih, fiyat, para_birimi, adet, kullanici)
     s.add(k); s.flush()
     if denetim:
         yeni = decimal_str({"urun_kodu": urun.kod, "musteri": k.musteri, "tarih": tarih, "fiyat": fiyat, "para_birimi": para_birimi, "adet": adet})
@@ -54,7 +63,7 @@ def _yaz(s: Session, urun: m.Urun, musteri: str, tarih: date, fiyat: Decimal, pa
 
 def _cikis(k: m.SatisGecmisi, urun: m.Urun) -> dict:
     return {"id": k.id, "urun_kodu": urun.kod, "urun_ad": urun.ad, "musteri": k.musteri, "tarih": k.tarih.isoformat(),
-            "fiyat": str(k.fiyat), "para_birimi": k.para_birimi, "adet": str(k.adet), "olusturan": k.olusturan}
+            "fiyat": str(k.fiyat), "para_birimi": k.para_birimi, "adet": str(k.adet), "olusturan": k.olusturan, "belge_tipi": k.belge_tipi}
 
 
 def _icerir(kolon, metin: str):
@@ -109,7 +118,8 @@ def _kayitli_sayaci(s: Session, urun_idleri: set[int]) -> dict[tuple, int]:
 
 
 def _ayikla(s: Session, satirlar: list[dict]) -> tuple[list[dict], list[tuple]]:
-    """(hatalar, geçerli satırlar [(satır, ürün, para)])."""
+    """(hatalar, geçerli satırlar [(satır, ürün, para)]). Canias Satış Raporu'nda ürün kartı olmayan satırlar (palet, hammadde vb.)
+    hata sayılmaz, ATLANIR (`urunsuz_ozeti` ile önizlemede ve yanıtta bildirilir); şablon dosyasında 'ürün bulunamadı' hatasıdır."""
     hatalar: list[dict] = []
     gecerli = []
     onbellek: dict[str, m.Urun | None] = {}
@@ -118,6 +128,8 @@ def _ayikla(s: Session, satirlar: list[dict]) -> tuple[list[dict], list[tuple]]:
         if kod not in onbellek:
             onbellek[kod] = _urun(s, kod)
         urun = onbellek[kod]
+        if urun is None and r.get("kaynak") == "canias":
+            continue
         okuyucu_hatasi = list(r.get("hatalar") or [])
         para = (r.get("para_birimi") or "").strip().upper()
         mesajlar = okuyucu_hatasi + _hatalar(urun, r.get("musteri"), r.get("tarih"), r.get("fiyat"), para, r.get("adet"), degerler=not okuyucu_hatasi)
@@ -144,19 +156,65 @@ def _kayitlilari_ayir(s: Session, gecerli: list[tuple]) -> tuple[list[tuple], li
     return eklenecek, kayitli
 
 
+def belge_tipi_ozeti(satirlar: list[dict]) -> tuple[dict[str, int], list[str]]:
+    """Canias düzeninde okunan satırların belge tipine göre sayısı ve doğrulanmamış tipler için uyarı. Şablon dosyasında ({}, [])."""
+    canias = [r for r in satirlar if r.get("kaynak") == "canias"]
+    if not canias:
+        return {}, []
+    sayac: dict[str, int] = {}
+    for r in canias:
+        b = r.get("belge_tipi") or "(boş)"
+        sayac[b] = sayac.get(b, 0) + 1
+    sayac = dict(sorted(sayac.items()))
+    uyarilar = ["Canias Satış Raporu düzeni tanındı: " + ", ".join(f"{b}: {n} satır" for b, n in sayac.items()) + "."]
+    diger = {b: n for b, n in sayac.items() if b not in BILINEN_BELGE_TIPLERI}
+    if diger:
+        uyarilar.append(f"{', '.join(diger)} belge tipindeki {sum(diger.values())} satırın satış sayılıp sayılmayacağı doğrulanmalı "
+                        "(iade/numune olabilir); şimdilik satış olarak eklenir, belge tipi satırda saklanır.")
+    return sayac, uyarilar
+
+
+def urunsuz_ozeti(s: Session, satirlar: list[dict]) -> tuple[int, dict[str, int]]:
+    """Ürün kartıyla eşleşmeyen satır sayısı ve kod başına satır sayısı."""
+    var: dict[str, bool] = {}
+    kodlar: dict[str, int] = {}
+    for r in satirlar:
+        kod = (r.get("urun_kodu") or "").strip()
+        if kod not in var:
+            var[kod] = _urun(s, kod) is not None
+        if not var[kod]:
+            kodlar[kod] = kodlar.get(kod, 0) + 1
+    return sum(kodlar.values()), kodlar
+
+
+def urunsuz_uyarisi(satirlar: list[dict], urunsuz: int, kodlar: dict[str, int]) -> str:
+    if any(r.get("kaynak") == "canias" for r in satirlar):
+        return (f"{urunsuz} satır ({len(kodlar)} farklı kod) ürün kartıyla eşleşmedi (palet, hammadde vb.); bu satırlar atlanır, "
+                "satış geçmişine eklenmez.")
+    return f"{urunsuz} satır ({len(kodlar)} farklı kod) ürün kartıyla eşleşmedi ('ürün bulunamadı'); bu satırlar hatalı sayılır."
+
+
 def onizle(s: Session, satirlar: list[dict]) -> dict:
     """Hiçbir şey yazmaz: eklenecek, zaten kayıtlı (atlanacak) ve hatalı satırlar."""
     from .yukleme_guvenligi import ozet, sorunlu
     hatalar, gecerli = _ayikla(s, satirlar)
     eklenecek, kayitli = _kayitlilari_ayir(s, gecerli)
-    uyarilar = []
+    belge_tipleri, uyarilar = belge_tipi_ozeti(satirlar)
+    urunsuz, urunsuz_kodlar = urunsuz_ozeti(s, satirlar)
+    if urunsuz:
+        uyarilar.append(urunsuz_uyarisi(satirlar, urunsuz, urunsuz_kodlar))
     if kayitli:
         uyarilar.append(f"{len(kayitli)} satır zaten kayıtlı (aynı ürün, müşteri, tarih, fiyat, adet); atlanacak.")
     if hatalar:
         uyarilar.append("Hatalı satırlar düzeltilmeden hiçbir satır eklenmez.")
     oz = ozet(okunan=len(satirlar), yeni=len(eklenecek), ayni=len(kayitli), atlanan=len(kayitli) + len(hatalar),
               sorunlu_satirlar=[sorunlu(h["satir_no"], None, None, None, h["mesaj"]) for h in hatalar], uyarilar=uyarilar)
-    return {"okunan": len(satirlar), "eklenecek": len(eklenecek), "kayitli": len(kayitli), "hatalar": hatalar, "ozet": oz}
+    cikis = {"okunan": len(satirlar), "eklenecek": len(eklenecek), "kayitli": len(kayitli), "hatalar": hatalar, "ozet": oz}
+    if belge_tipleri:   # yalnız Canias raporunda
+        cikis["belge_tipleri"] = belge_tipleri
+    if urunsuz:
+        cikis["urunle_eslesmeyen"] = urunsuz
+    return cikis
 
 
 def toplu_yukle(s: Session, satirlar: list[dict], kullanici: str = "sistem", dosya_adi: str = "",
@@ -179,7 +237,11 @@ def toplu_yukle_ayrintili(s: Session, satirlar: list[dict], kullanici: str = "si
     eklenecek, kayitli = (gecerli, []) if kayitlilari_da_ekle else _kayitlilari_ayir(s, gecerli)
     y = yedekle(s, "satis_gecmisi", GENEL, {"eklenen_idler": []}, f"{len(eklenecek)} satış satırı", (dosya_adi or None), kullanici) \
         if eklenecek else None
-    idler = [_yaz(s, urun, r["musteri"], r["tarih"], r["fiyat"], para, r["adet"], kullanici, denetim=False).id for r, urun, para in eklenecek]
+    # Toplu: tek flush (satır başına flush 100.000 satırda dakikalar sürer); denetim kaydı aşağıda işlem başına tek satır.
+    nesneler = [_nesne(urun, r["musteri"], r["tarih"], r["fiyat"], para, r["adet"], kullanici, r.get("belge_tipi")) for r, urun, para in eklenecek]
+    s.add_all(nesneler)
+    s.flush()
+    idler = [k.id for k in nesneler]
     if y is not None:
         yedek_guncelle(y, eklenen_idler=idler)
     if eklenecek:
