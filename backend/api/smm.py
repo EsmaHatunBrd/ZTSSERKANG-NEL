@@ -265,7 +265,7 @@ def veri_onizle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = Fi
     """Yüklemeden önce: yeni / değişen / aynı / sıfırlanacak kalem, sorunlu satırlar (yazılmayacak), uyarılar. Hiçbir şey yazılmaz.
 
     Canias raporu olduğu gibi tanınır (`bicim`): alım kaynağında Alımlar Detay / Özet, satış kaynağında Satış Raporu, sayım kaynağında
-    Stok Raporu Detay / Özet. Alımlar raporunda `masraf_secimi_gerekli` true döner; `masraf_dahil` burada isteğe bağlıdır (yükleme zorunlu)."""
+    Stok Raporu Detay / Özet. Alımlar raporunda `masraf_dahil` verilmezse masraf dahil sayılır."""
     return sv.kaynak_onizle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1), _masraf(masraf_dahil))
 
 
@@ -276,8 +276,7 @@ def veri_yukle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = Fil
     yerine geçer. Alım ve satış ayrı kaynaktır: biri yüklenince diğerinin verisi değişmez (eski birleşik alım-satış dosyası alım
     kaynağına yüklenince ikisini birden yazar).
 
-    Canias Alımlar raporunda `masraf_dahil` (true / false) ZORUNLU: verilmezse 422 `masraf_secimi_gerekli`; Özet raporunda true ise 422
-    `masraf_ozet_raporu` (masraf sütununun anlamı doğrulanmadı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
+    Canias Alımlar raporunda `masraf_dahil` (true / false) verilmezse masraf DAHİL sayılır (varsayılan, doğrulanmalı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
 
     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`."""

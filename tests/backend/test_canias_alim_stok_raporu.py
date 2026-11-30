@@ -299,14 +299,17 @@ def test_stok_raporu_depo_toplami_ve_rapor_pb_agirlikli_ortalama(istemci, oturum
     assert oturum.scalar(select(m.StokDevri)) is None
 
 
-def test_stok_raporu_eksi_toplam_hata_ve_hicbir_sey_yazilmaz(istemci, oturum):
+def test_stok_raporu_eksi_toplam_urun_atlanir_digerleri_yazilir(istemci, oturum):
+    """Depolar toplamı eksi çıkan ürün yüklemeyi durdurmaz: o ürün atlanır ve uyarıda listelenir."""
     sid = _senaryo(istemci)
     _urunler(istemci, URUN_A, URUN_B)
     icerik = _stoklar([_stok(URUN_A, "D01", 100, 10), _stok(URUN_B, "D01", 5, 10), _stok(URUN_B, "D02", -20, 10)])
     g = _yolla(istemci, SD + "/onizle", icerik, senaryo=sid).json()
-    assert [h["satir_no"] for h in g["hatalar"]] == [3] and "depolar toplamı eksi (-15)" in g["hatalar"][0]["mesaj"]
+    assert g["hatalar"] == []
+    assert any("1 ürün atlandı" in u and "depolar toplamı eksi (-15)" in u for u in g["ozet"]["uyarilar"])
     r = _yolla(istemci, SD + "/uygula", icerik, senaryo=sid, neden="x")
-    assert r.status_code == 422 and oturum.scalar(select(m.StokDevri)) is None
+    assert r.status_code == 200, r.text
+    assert [k.adet for k in oturum.scalars(select(m.StokDevri))] == [D_(100)]
 
 
 def test_stok_raporu_birim_ve_para_hatalari_rapor_pb_bos(istemci, oturum):
@@ -316,10 +319,10 @@ def test_stok_raporu_birim_ve_para_hatalari_rapor_pb_bos(istemci, oturum):
                        _stok(URUN_B, "D01", 10, 5, para="USD"),
                        _stok(URUN_C, "D01", 10, None)])
     g = _yolla(istemci, SD + "/onizle", icerik, senaryo=sid).json()
-    mesajlar = {h["mesaj"].split(":", 1)[0]: h["mesaj"] for h in g["hatalar"]}
-    assert "birden çok stok birimi (AD, KG)" in mesajlar[URUN_A]
-    assert "para birimi TL değil (USD)" in mesajlar[URUN_B]
-    assert "'Rapor PB.' boş" in mesajlar[URUN_C]
+    assert g["hatalar"] == []   # sorunlu ürünler yüklemeyi durdurmaz, atlanır
+    u = next(x for x in g["ozet"]["uyarilar"] if "ürün atlandı" in x)
+    assert "3 ürün atlandı" in u
+    assert "birden çok stok birimi (AD, KG)" in u and "para birimi TL değil (USD)" in u and "'Rapor PB.' boş" in u
 
 
 def test_stok_raporu_mevcut_enflasyon_ve_uretim_adedi_korunur(istemci, oturum):

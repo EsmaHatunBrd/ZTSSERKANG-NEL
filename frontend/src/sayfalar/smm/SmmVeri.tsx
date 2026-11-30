@@ -42,7 +42,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const [mizanAcik, setMizanAcik] = useState(false);
   const [yuklemeOnayi, setYuklemeOnayi] = useState(false);
   const [sonuc, setSonuc] = useState<YuklemeOzetiT | null>(null);
-  const [masraf, setMasraf] = useState<boolean | null>(null);
+  const [masraf, setMasraf] = useState<boolean>(true); // varsayılan: masraflar dahil (en olası kural; doğrulanmalı)
   const { kilitli: yazmaKilitli, neden: kilitNedeni } = useSmmYazmaKilidi(kilitli);
   const son = k.son;
   const mizanTur = k.kaynak === "gider_mizan" ? "gider" : k.kaynak === "stok_mizan" ? "stok" : null;
@@ -56,7 +56,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
         onSuccess: (v) => {
           setSonuc(v.yukleme ?? null);
           setDosya(null);
-          setMasraf(null);
+          setMasraf(true);
           setAnahtar((x) => x + 1);
           setYuklemeOnayi(false);
           onizle.reset();
@@ -105,7 +105,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
             title={kilitNedeni}
             onChange={(e) => {
               setDosya(e.target.files?.[0] ?? null);
-              setMasraf(null);
+              setMasraf(true);
               yukle.reset();
               onizle.reset();
               setSonuc(null);
@@ -140,7 +140,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
             ozet={on}
             baslik={`${k.ad} — sorunlu satırlar`}
             uygulaMetni={k.yuklendi ? "Uygula (eskisinin yerine geçer)" : "Uygula"}
-            uygulanamaz={yazmaKilitli || on.dosyadaki === 0 || (on.masraf_secimi_gerekli && masraf === null)}
+            uygulanamaz={yazmaKilitli || on.dosyadaki === 0}
             bekliyor={yukle.isPending}
             kilitNedeni={kilitNedeni}
             onUygula={uygula}
@@ -202,8 +202,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
 }
 
 /**
- * Canias Alımlar raporunda zorunlu soru: masraflar alım tutarına dahil mi (muhasebe kuralı doğrulanmadı, varsayılan yok). Seçilmeden
- * "Uygula" pasif. Özet raporunda masraf sütununun anlamı belli olmadığından "Evet" seçilemez.
+ * Canias Alımlar raporunda: masraflar alım tutarına dahil mi. Varsayılan "Evet" (en olası kural; doğrulanmalı); kullanıcı "Hayır" seçebilir.
  */
 function MasrafSecimi({
   secim,
@@ -211,14 +210,14 @@ function MasrafSecimi({
   tutar,
   onSec,
 }: {
-  secim: boolean | null;
+  secim: boolean;
   dahilSecilebilir: boolean;
   tutar: string | null;
   onSec: (x: boolean) => void;
 }) {
   return (
     <fieldset className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-sm">
-      <legend className="px-1 font-medium">Masraflar alım tutarına dahil edilsin mi? (zorunlu)</legend>
+      <legend className="px-1 font-medium">Masraflar alım tutarına dahil edilsin mi?</legend>
       <span className="flex flex-wrap items-center gap-4">
         <label className={cn("flex items-center gap-1.5", !dahilSecilebilir && "text-muted-foreground")}>
           <input type="radio" name="masraf_dahil" checked={secim === true} disabled={!dahilSecilebilir} onChange={() => onSec(true)} />
@@ -230,9 +229,7 @@ function MasrafSecimi({
         </label>
       </span>
       <span className="text-xs text-muted-foreground">
-        {dahilSecilebilir
-          ? "Toplam Masraf + Diğer Masraflar. Muhasebe kuralı doğrulanmadı; seçiminiz günlüğe yazılır."
-          : "Özet raporunda masraf sütununun anlamı doğrulanmadı; masraf dahil için Detay raporunu yükleyin."}
+        Varsayılan: Evet (alış maliyetine nakliye vb. masraflar eklenir). Muhasebe kuralı doğrulanmalı; seçiminiz günlüğe yazılır.
       </span>
     </fieldset>
   );

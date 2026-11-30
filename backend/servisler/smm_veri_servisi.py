@@ -13,7 +13,7 @@ bir önceki hâli birebir geri yazar. Bir kaynak yüklenince o kaynağın alanla
 Canias raporları olduğu gibi (11-30-2026; bkz. smm_canias_okuyucu): alım kaynağı 'Alımlar Detay' / 'Alımlar Özet', satış kaynağı 'Satış
 Raporu', sayım kaynağı 'Stok Raporu Detay' / 'Özet'. Önce Canias raporu tanınır; tanınmazsa bugünkü şablon / SMM Excel düzeni okunur
 (yedek yol). Alım ve satış ayrı kaynaktır; eski birleşik alım-satış dosyası alım kaynağına yüklenince ikisini birden yazar. Alımlar
-raporunda masrafın alım tutarına dahil olup olmadığı DOĞRULANMADI: yüklemede kullanıcı seçer (`masraf_dahil`, varsayılan yok)."""
+raporunda masrafın alım tutarına dahil olup olmadığı DOĞRULANMADI: varsayılan DAHİL (en olası kural), kullanıcı 'Hayır' seçebilir (`masraf_dahil`)."""
 import io
 from collections import defaultdict
 from datetime import datetime
@@ -222,11 +222,12 @@ def _donem_ici(d: m.SmmDonem, t) -> bool:
 
 
 def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple[dict, dict, eo.Ozet, dict]:
-    """Alımlar Detay / Özet -> kod -> {alim_miktar, alim_tutar}. Masraf kuralı doğrulanmadı: dahil / hariç kullanıcı seçer (yalnız Detay)."""
+    """Alımlar Detay / Özet -> kod -> {alim_miktar, alim_tutar}. Masraf: varsayılan DAHİL (alış maliyetine nakliye vb. masraflar eklenir;
+    en olası kural, doğrulanmalı); kullanıcı 'Hayır' seçerse hariç. Özet'te 'Toplam Masraf (TL)' birim başına TL kabul edilir."""
     from .satis_okuyucu import _canias_tarih
     detay = r.bicim == "alim_detay"
-    if not detay and masraf_dahil:
-        raise DogrulamaHatasi(MASRAF_OZET_HATASI, {"bicim": r.bicim}, kod="masraf_ozet_raporu")
+    if masraf_dahil is None:
+        masraf_dahil = True
     ozet = eo.Ozet()
     toplam: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: SIFIR))
     adlar: dict[str, dict] = {}
@@ -249,7 +250,9 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             hatali = h1 or h2 or h3 or h4
         else:
             fiyat, h2 = _sayi(ozet, satir_no, kod, r.hucre(h, "fiyat_tl"), co.FIYAT_TL + " (TL karşılığı)")
-            hatali = h1 or h2
+            birim_masraf, h3 = (_sayi(ozet, satir_no, kod, r.hucre(h, "masraf"), "Toplam Masraf (TL)", bos_hata=False)
+                                if "masraf" in r.sutun else (None, False))
+            hatali = h1 or h2 or h3
         if hatali:
             ozet.atlanan += 1
             continue
@@ -262,7 +265,9 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             if t is not None and not _donem_ici(d, t):
                 donem_disi += 1
         else:
-            tutar = (miktar * fiyat).quantize(_KURUS, rounding=ROUND_HALF_UP)
+            satir_masraf = (miktar * (birim_masraf or SIFIR)).quantize(_KURUS, rounding=ROUND_HALF_UP)
+            masraf_top += satir_masraf
+            tutar = (miktar * fiyat).quantize(_KURUS, rounding=ROUND_HALF_UP) + (satir_masraf if masraf_dahil else SIFIR)
             pbr[(_metin(r.hucre(h, "pbr")) or "(boş)").upper()] += 1
         if miktar < 0:
             eksi += 1
@@ -282,11 +287,9 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
                 u.append(f"A1 dışındaki fatura tipleri ({', '.join(diger_tipler)}) iade / masraf faturası olabilir — doğrulanmalı. "
                          "Şimdilik hiçbiri süzülmedi, hepsi alım olarak toplandı.")
         mt = _tl(masraf_top)
-        if masraf_dahil is None:
-            u.append(f"Masraflar (Toplam Masraf + Diğer Masraflar) toplamı {mt} TL. Yüklemeden önce 'Masraflar alım tutarına dahil edilsin mi?' "
-                     "sorusunu yanıtlayın (muhasebe kuralı doğrulanmadı).")
-        elif masraf_dahil:
-            u.append(f"Masraflar alım tutarına DAHİL edildi: +{mt} TL (Toplam Masraf + Diğer Masraflar; seçiminiz).")
+        if masraf_dahil:
+            u.append(f"Masraflar alım tutarına DAHİL edildi: +{mt} TL (Toplam Masraf + Diğer Masraflar). Varsayılan budur — doğrulanmalı; "
+                     "istemiyorsanız 'Hayır' seçip yeniden yükleyin.")
         else:
             u.append(f"Masraflar alım tutarına dahil EDİLMEDİ ({mt} TL; seçiminiz).")
         if donem_disi:
@@ -294,13 +297,16 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
     else:
         u.append("Özet raporunda alım tutarı Miktar × 'Satın Alma Fiyatı (TL)' (TL karşılığı sütunu) ile hesaplanır ve kuruşa yuvarlanır; birim fiyat "
                  "yuvarlanmış olabileceğinden fatura toplamından küçük fark çıkabilir. Kesin tutar için Detay raporunu yükleyin.")
-        u.append("Özet raporundaki 'Toplam Masraf (TL)' sütunu okunmadı (anlamı doğrulanmadı: birim başına TL mi, yüzde mi).")
+        if "masraf" in r.sutun:
+            mt = _tl(masraf_top)
+            u.append(f"Özet raporundaki 'Toplam Masraf (TL)' birim başına TL kabul edildi (Miktar × masraf = {mt} TL) — doğrulanmalı. "
+                     + ("Alım tutarına DAHİL edildi (varsayılan)." if masraf_dahil else "Alım tutarına dahil EDİLMEDİ (seçiminiz)."))
         if pbr:
             u.append(f"Para birimi (P. Br.) dağılımı: {', '.join(f'{k} {v}' for k, v in sorted(pbr.items()))} satır.")
     if eksi:
         u.append(f"{eksi} satırda miktar eksi (iade olabilir — doğrulanmalı); toplama dahil edildi.")
-    ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": True, "masraf_dahil_secilebilir": detay,
-          "masraf_tutari": masraf_top if detay else None, "masraf_dahil": masraf_dahil}
+    ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": True, "masraf_dahil_secilebilir": True,
+          "masraf_tutari": masraf_top, "masraf_dahil": masraf_dahil}
     return {k: dict(v) for k, v in toplam.items()}, adlar, ozet, ek
 
 
@@ -557,7 +563,7 @@ def _ek_cikis(ek: dict) -> dict:
 
 def kaynak_onizle(s: Session, donem_id: int, kaynak: str, icerik: bytes, masraf_dahil: bool | None = None) -> dict:
     """Yüklemeden önce: kaç kalem yeni / değişen / aynı / sıfırlanacak, sorunlu satırlar ve uyarılar. Hiçbir şey yazılmaz.
-    Canias Alımlar raporunda `masraf_dahil` verilmeyebilir (yanıtta `masraf_secimi_gerekli`); Özet raporunda `true` 422."""
+    Canias Alımlar raporunda `masraf_dahil` verilmezse masraf dahil sayılır."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
@@ -596,16 +602,13 @@ def _yedek_verisi(d: m.SmmDonem, kaynak: str, kalemler: dict[str, m.SmmKalem] | 
 def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False,
                  masraf_dahil: bool | None = None) -> dict:
     """Kaynağı yazar. Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez); mevcut verinin yarısından azı gelirse onaysız 409.
-    Canias Alımlar raporunda `masraf_dahil` zorunlu (yoksa 422 `masraf_secimi_gerekli`; Özet raporunda true 422 `masraf_ozet_raporu`)."""
+    Canias Alımlar raporunda `masraf_dahil` verilmezse masraf dahil sayılır (varsayılan; doğrulanmalı)."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
     h = _hazirla(s, d, kaynak, icerik, masraf_dahil)
     ozet: eo.Ozet = h["ozet"]
     ek = h["ek"]
-    if ek.get("masraf_secimi_gerekli") and masraf_dahil is None:
-        raise DogrulamaHatasi("Masraflar alım tutarına dahil edilsin mi? Yüklemeden önce 'Evet' ya da 'Hayır' seçin (muhasebe kuralı doğrulanmadı; "
-                              "varsayılan yok).", {"bicim": ek.get("bicim")}, kod="masraf_secimi_gerekli")
     ne = "hesap" if kaynak in MIZANLAR else "kalem"
     satir_kaybi_denetle(h["mevcut_sayi"], h["yeni_sayi"], onay, ne)
     alanlar = h.get("alanlar") or k["alanlar"]

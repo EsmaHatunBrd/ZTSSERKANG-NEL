@@ -220,12 +220,11 @@ def _canias_satir(no: int, ham: dict) -> dict:
         faktor = Decimal(1)
     if fiyat is not None:
         fiyat = fiyat / faktor
-    if adet is not None and adet < 0:
-        hatalar.append("Miktar eksi (iade olabilir — doğrulanmalı); satış geçmişine eklenmez")
+    iade = adet is not None and adet < 0   # eksi miktar: iade olabilir; satış geçmişinde atlanır (hata değil, yüklemeyi durdurmaz)
     belge = str(ham.get("belge_tipi") or "").strip().upper() or None
     return {"satir_no": no, "urun_kodu": str(ham.get("urun_kodu") or "").strip(), "musteri": str(ham.get("musteri") or "").strip(),
             "tarih": tarih, "fiyat": fiyat, "para_birimi": str(ham.get("para_birimi") or "").strip().upper(), "adet": adet,
-            "belge_tipi": belge[:8] if belge else None, "kaynak": "canias", "hatalar": hatalar}
+            "belge_tipi": belge[:8] if belge else None, "kaynak": "canias", "iade": iade, "hatalar": hatalar}
 
 
 def _canias_satirlara(baslik: list, govde) -> list[dict]:

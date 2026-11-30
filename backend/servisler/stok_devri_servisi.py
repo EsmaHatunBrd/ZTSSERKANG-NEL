@@ -355,7 +355,8 @@ def aktarim_onizle(s: Session, sen: m.Senaryo, dosya_yolu) -> dict:
 def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
     """Canias "Stok Raporu Detay": ürün başına adet = Σ Toplam Stok (tüm depolar), birim maliyet = 'Rapor PB.' miktar ağırlıklı
     ortalaması (canias_rapor_okuyucu.stok_oku). Yalnız ürün kartı olan kodlar alınır; diğerleri sayılıp atlanır (hata değil).
-    Depolar toplamı eksi çıkan ürün, birden çok stok birimi ya da TL dışı para birimi hata satırıdır (hatalıyken hiçbir şey yazılmaz).
+    Depolar toplamı eksi çıkan ürün, birden çok stok birimi, TL dışı para birimi ya da birim maliyeti bulunamayan ürün yüklemeyi DURDURMAZ:
+    o ürün atlanır, önizlemede nedeniyle listelenir (diğer ürünler yazılır).
     Raporda enflasyon / üretim adedi yok: mevcut kayıttaki elle değerler korunur. 'Stok Raporu Özet' birim maliyet içermediği için 422."""
     from . import canias_rapor_okuyucu as cr
     from .yukleme_guvenligi import ozet
@@ -367,7 +368,7 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
     oku = cr.stok_oku(rapor)
     urunler = {u.kod: u for u in s.scalars(select(m.Urun).where(m.Urun.kod.in_(list(oku["urunler"]))))} if oku["urunler"] else {}
     mevcut = kayitlar(s, sen.id)
-    out, hatalar = [], []
+    out, hatalar, atlanan_urun = [], [], []
     kartsiz_kod = kartsiz_satir = eksi_satir = sifir_adet = 0
     birimler: dict[str, int] = {}
     depolar: set[str] = set()
@@ -395,7 +396,7 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
             except DogrulamaHatasi as e:
                 sorun.append(e.mesaj if x["birim_maliyet"] is not None else "stok var ama 'Rapor PB.' boş; birim maliyet bulunamadı")
         if sorun:
-            hatalar.append({"satir_no": x["satir"], "mesaj": f"{kod}: {'; '.join(sorun)}"[:500]}); continue
+            atlanan_urun.append(f"{kod}: {'; '.join(sorun)}"[:300]); continue
         if k is None and yeni["adet"] == 0:   # stoku olmayan ürüne boş kayıt açılmaz (etkisi yok)
             sifir_adet += 1; continue
         eski = {a: getattr(k, a) for a in ALANLAR} if k is not None else None
@@ -418,10 +419,13 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
         uyarilar.append(f"Ürün kartı olmayan {kartsiz_kod} kod ({kartsiz_satir} satır; hammadde, ambalaj vb.) atlandı.")
     if birimler:
         uyarilar.append("Stok birimleri (ürün sayısı): " + ", ".join(f"{b} {n}" for b, n in sorted(birimler.items())) + ".")
+    if atlanan_urun:
+        uyarilar.append(f"{len(atlanan_urun)} ürün atlandı (diğerleri yazılır; Canias stok raporunda kontrol edin): "
+                        + " | ".join(atlanan_urun[:10]) + (" …" if len(atlanan_urun) > 10 else ""))
     if hatalar:
         uyarilar.append("Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz.")
     sayac = {d: sum(1 for r in out if r["durum"] == d) for d in ("yeni", "degisen", "ayni")}
-    oz = ozet(okunan=oku["okunan"], yeni=sayac["yeni"], degisen=sayac["degisen"], ayni=sayac["ayni"], atlanan=kartsiz_satir + len(hatalar),
+    oz = ozet(okunan=oku["okunan"], yeni=sayac["yeni"], degisen=sayac["degisen"], ayni=sayac["ayni"], atlanan=kartsiz_satir + len(hatalar) + len(atlanan_urun),
               sorunlu_satirlar=[{"satir": h["satir_no"], "kod": h["mesaj"].split(":", 1)[0], "alan": None, "deger": None, "neden": h["mesaj"]}
                                 for h in hatalar],
               uyarilar=uyarilar)

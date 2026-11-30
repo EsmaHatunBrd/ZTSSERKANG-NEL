@@ -48,7 +48,8 @@ SUTUNLAR: dict[str, dict[str, tuple[str, bool]]] = {
                    "birim": ("Miktar Br.", False), "tutar": ("Toplam Net(TL)", True), "masraf": ("Toplam Masraf(TL)", False),
                    "diger": ("Diğer Masraflar(TL)", False), "tip": ("Gelen Fatura Tipi", False), "tarih": ("Belge Tarihi", False)},
     "alim_ozet": {"kod": ("Malzeme", True), "ad": ("Malzeme Açıklaması", False), "miktar": ("Miktar", True),
-                  "birim": ("Miktar Br.", False), "pbr": ("P. Br.", True)},   # TL fiyat sütunu konuma göre ayrıca bulunur
+                  "birim": ("Miktar Br.", False), "pbr": ("P. Br.", True),
+                  "masraf": ("Toplam Masraf (TL)", False)},   # TL fiyat sütunu konuma göre ayrıca bulunur; masraf birim başına TL kabul edilir
     "stok_detay": {"kod": ("Malzeme", True), "ad": ("Malzeme Açıklaması", False), "miktar": ("Toplam Stok", True),
                    "birim": ("Stok Birimi", False), "depo": ("Depo", False)},
     "stok_ozet": {"kod": ("Malzeme", True), "ad": ("Malzeme Açıklaması", False), "miktar": ("Toplam Stok", True),

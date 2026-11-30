@@ -64,9 +64,9 @@ function kur(bicim: "alim_detay" | "alim_ozet", govdeler: string[]) {
         bicim,
         bicim_ad: bicim === "alim_detay" ? "Canias Alımlar Detay" : "Canias Alımlar Özet",
         masraf_secimi_gerekli: true,
-        masraf_dahil_secilebilir: bicim === "alim_detay",
-        masraf_tutari: bicim === "alim_detay" ? "12.75" : null,
-        masraf_dahil: null,
+        masraf_dahil_secilebilir: true,
+        masraf_tutari: bicim === "alim_detay" ? "12.75" : "41",
+        masraf_dahil: true,
       }),
     ),
     http.post(`${T}/smm/donemler/:id/veri/:kaynak`, ({ params }) => {
@@ -77,7 +77,7 @@ function kur(bicim: "alim_detay" | "alim_ozet", govdeler: string[]) {
 }
 
 describe("SMM Veri Girişi — Canias raporları", () => {
-  it("Canias açıklaması öne çıkar; Detay'da masraf seçilmeden Uygula pasif, seçim gönderilir", async () => {
+  it("Canias açıklaması öne çıkar; masraf varsayılan 'Evet', Uygula hemen etkin ve dahil gönderilir", async () => {
     const govdeler: string[] = [];
     kur("alim_detay", govdeler);
     kurSayfa(<SmmVeri />);
@@ -89,11 +89,9 @@ describe("SMM Veri Girişi — Canias raporları", () => {
     expect(bolge).toHaveTextContent("Canias Alımlar Detay");
     expect(bolge).toHaveTextContent("iade / masraf faturası olabilir — doğrulanmalı");
     const uygula = within(bolge).getByRole("button", { name: "Uygula" });
-    expect(uygula).toBeDisabled();
     const evet = within(bolge).getByRole("radio", { name: /Evet/ });
-    expect(evet).toBeEnabled();
+    expect(evet).toBeChecked(); // varsayılan: masraflar dahil (en olası kural; doğrulanmalı)
     expect(evet.closest("label")).toHaveTextContent("12,75 TL");
-    await userEvent.click(evet);
     expect(uygula).toBeEnabled();
     await userEvent.click(uygula);
     await waitFor(() => expect(govdeler).toHaveLength(1));
@@ -101,15 +99,15 @@ describe("SMM Veri Girişi — Canias raporları", () => {
     expect(formlar.at(-1)?.masraf_dahil).toBe("true");
   });
 
-  it("Özet raporunda 'Evet' seçilemez; 'Hayır' ile yüklenir", async () => {
+  it("Özet raporunda da masraf seçilebilir; 'Hayır' seçilince hariç gönderilir", async () => {
     const govdeler: string[] = [];
     kur("alim_ozet", govdeler);
     kurSayfa(<SmmVeri />);
     await userEvent.upload(await screen.findByLabelText("Alımlar dosyası"), new File(["x"], "Alımlar Özet.xlsx"));
     await userEvent.click(screen.getByRole("button", { name: "Önizle — Alımlar" }));
     const bolge = await screen.findByRole("region", { name: "Önizleme" });
-    expect(within(bolge).getByRole("radio", { name: /Evet/ })).toBeDisabled();
-    expect(bolge).toHaveTextContent("Özet raporunda masraf sütununun anlamı doğrulanmadı");
+    expect(within(bolge).getByRole("radio", { name: /Evet/ })).toBeEnabled();
+    expect(bolge).toHaveTextContent("Varsayılan: Evet");
     await userEvent.click(within(bolge).getByRole("radio", { name: "Hayır" }));
     await userEvent.click(within(bolge).getByRole("button", { name: "Uygula" }));
     await waitFor(() => expect(govdeler).toHaveLength(1));

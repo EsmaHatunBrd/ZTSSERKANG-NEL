@@ -86,10 +86,10 @@ def test_okuyucu_canias_duzenini_tanir_ve_esler():
     assert isinstance(c["fiyat"], D_)
     assert (d["belge_tipi"], d["fiyat"]) == ("F08", D_("0"))
     assert e["urun_kodu"] == "PLT-0001" and e["hatalar"] == []      # ürün eşleşmesi serviste denetlenir
-    assert any("Miktar eksi" in h for h in f["hatalar"])
+    assert f["iade"] is True and f["hatalar"] == []   # eksi miktar hata değil; serviste atlanır
     assert all(r["kaynak"] == "canias" for r in satirlar)
     for r in satirlar:   # KVKK veri en azı: yalnız eşlenen alanlar; ad/posta kodu/ülke okunmaz
-        assert set(r) == {"satir_no", "urun_kodu", "musteri", "tarih", "fiyat", "para_birimi", "adet", "belge_tipi", "kaynak", "hatalar"}
+        assert set(r) == {"satir_no", "urun_kodu", "musteri", "tarih", "fiyat", "para_birimi", "adet", "belge_tipi", "kaynak", "iade", "hatalar"}
         assert GIZLI_AD not in repr(r) and GIZLI_POSTA not in repr(r)
 
 
@@ -135,24 +135,25 @@ def test_onizle_belge_tipi_sayilari_uyari_ve_urunsuz(istemci, oturum):
     assert o["okunan"] == 6
     assert o["belge_tipleri"] == {"F01": 2, "F08": 1, "F21": 3}
     assert o["urunle_eslesmeyen"] == 1
-    hatali = {h["satir_no"]: h["mesaj"] for h in o["hatalar"]}
-    assert set(hatali) == {7}   # ürün kartı olmayan PLT satırı (6) hata değil, atlanır
-    assert "Miktar eksi" in hatali[7]
+    assert o["hatalar"] == []   # PLT (kartsız) ve eksi miktar (iade) satırları hata değil, atlanır
+    assert o["eklenecek"] == 4
     uyarilar = " | ".join(o["ozet"]["uyarilar"])
     assert "Canias Satış Raporu düzeni tanındı: F01: 2 satır, F08: 1 satır, F21: 3 satır." in uyarilar
-    dogrula = [u for u in o["ozet"]["uyarilar"] if "doğrulanmalı" in u]
-    assert len(dogrula) == 1 and "F08" in dogrula[0] and "F01" not in dogrula[0] and "F21" not in dogrula[0]
+    dogrula = [u for u in o["ozet"]["uyarilar"] if "belge tipindeki" in u]
+    assert len(dogrula) == 1 and "F08" in dogrula[0] and "doğrulanmalı" in dogrula[0] and "F01" not in dogrula[0] and "F21" not in dogrula[0]
+    assert "1 satırda miktar eksi (iade olabilir — doğrulanmalı); bu satırlar atlanır" in uyarilar
     assert "1 satır (1 farklı kod) ürün kartıyla eşleşmedi (palet, hammadde vb.); bu satırlar atlanır" in uyarilar
     assert GIZLI_AD not in r.text
     assert oturum.query(m.SatisGecmisi).count() == 0   # önizleme yazmaz
 
 
-def test_hatali_satir_varken_hicbiri_yazilmaz(istemci, oturum):
+def test_eksi_miktar_ve_kartsiz_satir_atlanir_digerleri_yazilir(istemci, oturum):
     c = istemci; _urunler(c)
     r = _gonder(c, "yukle", _kitap([TL_F01, USD_F21, PLT, EKSI]))
-    assert r.status_code == 422
-    assert {h["satir_no"] for h in r.json()["alanlar"]["hatalar"]} == {5}   # yalnız eksi miktar; PLT atlanır
-    assert oturum.query(m.SatisGecmisi).count() == 0
+    assert r.status_code == 200, r.text
+    assert r.json()["eklenen"] == 2
+    assert any("miktar eksi" in u for u in r.json()["uyarilar"])
+    assert oturum.query(m.SatisGecmisi).count() == 2
 
 
 def test_urun_karti_olmayan_satirlar_atlanir_digerleri_eklenir(istemci, oturum):

@@ -134,18 +134,18 @@ def test_alimlar_ozet_iki_fiyat_sutunu_ve_masraf_secimi(istemci):  # noqa: F811
     assert o.status_code == 200, o.text
     o = o.json()
     assert o["bicim"] == "alim_ozet" and o["bicim_ad"] == "Canias Alımlar Özet"
-    assert o["masraf_secimi_gerekli"] is True and o["masraf_dahil_secilebilir"] is False
+    assert o["masraf_secimi_gerekli"] is True and o["masraf_dahil_secilebilir"] is True
     assert (o["okunan"], o["dosyadaki"], o["yeni_kalem"], o["sorunlu"]) == (3, 3, 1, [])
-    assert any("'Toplam Masraf (TL)' sütunu okunmadı" in u for u in o["uyarilar"])
+    assert any("'Toplam Masraf (TL)' birim başına TL kabul edildi" in u and "doğrulanmalı" in u for u in o["uyarilar"])
     assert any("EUR 1, TL 1, USD 1" in u for u in o["uyarilar"])
-    # masraf seçimi zorunlu; Özet'te 'dahil' seçilemez
+    # seçim verilmezse masraf DAHİL (varsayılan, en olası kural): tutar = Miktar × (TL fiyat + birim masraf)
     r = _yukle(istemci, did, "alim", dosya)
-    assert r.status_code == 422 and r.json()["kod"] == "masraf_secimi_gerekli", r.text
-    r = _yukle(istemci, did, "alim", dosya, masraf=True)
-    assert r.status_code == 422 and r.json()["kod"] == "masraf_ozet_raporu"
-    assert "Özet raporunda masraf sütununun anlamı doğrulanmadı" in r.json()["mesaj"] and "Detay raporunu yükleyin" in r.json()["mesaj"]
-    assert _onizle(istemci, did, "alim", dosya, masraf=True).json()["kod"] == "masraf_ozet_raporu"
-    assert D_(_stok(istemci, did)["HM-1"]["alim_tutar"]) == 0   # hiçbir şey yazılmadı
+    assert r.status_code == 200, r.text
+    assert r.json()["yukleme"]["masraf_dahil"] is True
+    st = _stok(istemci, did)
+    assert D_(st["HM-1"]["alim_tutar"]) == D_("4034.00")        # 3.993,00 + 100 × 0,41
+    assert D_(st["AMB-1"]["alim_tutar"]) == D_("3.35")
+    assert D_(st["20.30.000.000.0000"]["alim_tutar"]) == 260     # 2 × 25 + 2 × 105
     r = _yukle(istemci, did, "alim", dosya, masraf=False)
     assert r.status_code == 200, r.text
     assert r.json()["yukleme"]["bicim"] == "alim_ozet" and r.json()["yukleme"]["masraf_dahil"] is False
@@ -176,13 +176,14 @@ def test_alimlar_detay_masraf_dahil_haric_fatura_tipi_ve_kvkk(istemci, oturum): 
     dosya = alim_detay(DETAY)
     o = _onizle(istemci, did, "alim", dosya).json()
     assert o["bicim"] == "alim_detay" and o["masraf_secimi_gerekli"] is True and o["masraf_dahil_secilebilir"] is True
-    assert D_(o["masraf_tutari"]) == D_("12.75") and o["masraf_dahil"] is None
+    assert D_(o["masraf_tutari"]) == D_("12.75") and o["masraf_dahil"] is True   # varsayılan: dahil
     u = " | ".join(o["uyarilar"])
     assert "Gelen Fatura Tipi (satır sayısı): A1 1, A7 1, D1 1, MT1 1." in u
     assert "A1 dışındaki fatura tipleri (A7, D1, MT1) iade / masraf faturası olabilir — doğrulanmalı" in u
     assert "1 satırın Belge Tarihi Ekim 2026 dışında" in u and "Toplam Net(TL)" in u
-    assert "'Masraflar alım tutarına dahil edilsin mi?'" in u
-    assert _yukle(istemci, did, "alim", dosya).json()["kod"] == "masraf_secimi_gerekli"
+    assert "Masraflar alım tutarına DAHİL edildi" in u and "doğrulanmalı" in u
+    r = _yukle(istemci, did, "alim", dosya)   # seçim yok: dahil
+    assert r.status_code == 200 and r.json()["yukleme"]["masraf_dahil"] is True, r.text
     # hariç
     r = _yukle(istemci, did, "alim", dosya, masraf=False)
     assert r.status_code == 200, r.text

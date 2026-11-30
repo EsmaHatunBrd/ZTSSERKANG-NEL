@@ -128,7 +128,7 @@ def _ayikla(s: Session, satirlar: list[dict]) -> tuple[list[dict], list[tuple]]:
         if kod not in onbellek:
             onbellek[kod] = _urun(s, kod)
         urun = onbellek[kod]
-        if urun is None and r.get("kaynak") == "canias":
+        if r.get("kaynak") == "canias" and (urun is None or r.get("iade")):   # ürün kartı yok ya da eksi miktar (iade): atlanır
             continue
         okuyucu_hatasi = list(r.get("hatalar") or [])
         para = (r.get("para_birimi") or "").strip().upper()
@@ -171,6 +171,9 @@ def belge_tipi_ozeti(satirlar: list[dict]) -> tuple[dict[str, int], list[str]]:
     if diger:
         uyarilar.append(f"{', '.join(diger)} belge tipindeki {sum(diger.values())} satırın satış sayılıp sayılmayacağı doğrulanmalı "
                         "(iade/numune olabilir); şimdilik satış olarak eklenir, belge tipi satırda saklanır.")
+    iade = sum(1 for r in canias if r.get("iade"))
+    if iade:
+        uyarilar.append(f"{iade} satırda miktar eksi (iade olabilir — doğrulanmalı); bu satırlar atlanır, satış geçmişine eklenmez.")
     return sayac, uyarilar
 
 
