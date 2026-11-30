@@ -167,7 +167,7 @@ def test_alimlar_ozet_tek_fiyat_sutunu_anlasilir_hata(istemci):  # noqa: F811
 # ---------------------------------------------------------------- Alımlar Detay
 DETAY = [("A1", EKIM, "HM-1", 50, "KG", 14, 700, None, 10),          # net = miktar × fiyat
          ("MT1", EKIM, "HM-1", 5, "KG", 14, "70,50", 2, None),        # net (70,50) miktar × fiyattan (70) farklı: net kullanılır
-         ("D1", EYLUL, "AMB-1", 10, "AD", 6, 60, None, None),         # dönem dışı belge tarihi: uyarı, yine toplanır
+         ("D1", EYLUL, "AMB-1", 10, "AD", 6, 60, None, None),         # dönem dışı belge tarihi: atlanır (aylık SMM), uyarılır
          ("A7", EKIM, "ETK-1", 100, "AD", 0.2, 20, 0.5, 0.25)]
 
 
@@ -178,9 +178,9 @@ def test_alimlar_detay_masraf_dahil_haric_fatura_tipi_ve_kvkk(istemci, oturum): 
     assert o["bicim"] == "alim_detay" and o["masraf_secimi_gerekli"] is True and o["masraf_dahil_secilebilir"] is True
     assert D_(o["masraf_tutari"]) == D_("12.75") and o["masraf_dahil"] is True   # varsayılan: dahil
     u = " | ".join(o["uyarilar"])
-    assert "Gelen Fatura Tipi (satır sayısı): A1 1, A7 1, D1 1, MT1 1." in u
-    assert "A1 dışındaki fatura tipleri (A7, D1, MT1) iade / masraf faturası olabilir — doğrulanmalı" in u
-    assert "1 satırın Belge Tarihi Ekim 2026 dışında" in u and "Toplam Net(TL)" in u
+    assert "Gelen Fatura Tipi (satır sayısı): A1 1, A7 1, MT1 1." in u
+    assert "A1 dışındaki fatura tipleri (A7, MT1) iade / masraf faturası olabilir — doğrulanmalı" in u
+    assert "1 satırın Belge Tarihi Ekim 2026 dışında; bu satırlar atlandı" in u and "Toplam Net(TL)" in u
     assert "Masraflar alım tutarına DAHİL edildi" in u and "doğrulanmalı" in u
     r = _yukle(istemci, did, "alim", dosya)   # seçim yok: dahil
     assert r.status_code == 200 and r.json()["yukleme"]["masraf_dahil"] is True, r.text
@@ -189,15 +189,15 @@ def test_alimlar_detay_masraf_dahil_haric_fatura_tipi_ve_kvkk(istemci, oturum): 
     assert r.status_code == 200, r.text
     st = _stok(istemci, did)
     assert (D_(st["HM-1"]["alim_miktar"]), D_(st["HM-1"]["alim_tutar"])) == (55, D_("770.50"))
-    assert (D_(st["AMB-1"]["alim_miktar"]), D_(st["AMB-1"]["alim_tutar"])) == (10, 60)
+    assert (D_(st["AMB-1"]["alim_miktar"]), D_(st["AMB-1"]["alim_tutar"])) == (0, 0)   # yalnız eylül faturası vardı: atlandı
     assert (D_(st["ETK-1"]["alim_miktar"]), D_(st["ETK-1"]["alim_tutar"])) == (100, 20)
     # dahil: + Toplam Masraf + Diğer Masraflar
     o = _onizle(istemci, did, "alim", dosya, masraf=True).json()
-    assert o["degisen"] == 2 and o["ayni"] == 1 and any("DAHİL edildi: +12,75 TL" in x for x in o["uyarilar"])
+    assert o["degisen"] == 2 and any("DAHİL edildi: +12,75 TL" in x for x in o["uyarilar"])
     r = _yukle(istemci, did, "alim", dosya, masraf=True)
     assert r.status_code == 200, r.text
     st = _stok(istemci, did)
-    assert D_(st["HM-1"]["alim_tutar"]) == D_("782.50") and D_(st["ETK-1"]["alim_tutar"]) == D_("20.75") and D_(st["AMB-1"]["alim_tutar"]) == 60
+    assert D_(st["HM-1"]["alim_tutar"]) == D_("782.50") and D_(st["ETK-1"]["alim_tutar"]) == D_("20.75") and D_(st["AMB-1"]["alim_tutar"]) == 0
     # seçim günlükte, yedekte ve kaynağın son yüklemesinde
     k = oturum.query(m.DegisiklikKaydi).filter_by(tablo="smm_donem", islem="veri_yukle").order_by(m.DegisiklikKaydi.id.desc()).first()
     assert k.yeni["masraf_dahil"] is True and k.yeni["bicim"] == "Canias Alımlar Detay"
@@ -383,3 +383,18 @@ def test_smm_excel_yuklemesi_satis_kaynagini_da_isaretler(istemci):  # noqa: F81
     did = r.json()["id"]
     k = _kaynak(istemci, did, "satis")
     assert k["son"]["excel"] is True and k["zorunlu"] is False
+
+
+def test_alimlarda_hizmet_kodu_atlanir_ve_satista_hm_yoksa_anlasilir_mesaj(istemci):  # noqa: F811
+    """Gerçek raporda H.… hizmet kodları (nakliye, bakım) Özet'te anlamsız ortalama fiyatla gelir: stoklu malzeme değil, alınmaz."""
+    did = _ekim(istemci)
+    dosya = alim_ozet([("HM-1", 100, "KG", 10, "TL", 10, 0), ("H.21003", 1176234, "AD", 31783.7, "TL", 33818.03, 0)])
+    o = _onizle(istemci, did, "alim", dosya).json()
+    assert o["dosyadaki"] == 1 and any("Hizmet kodları (H.…)" in u and "H.21003" in u for u in o["uyarilar"])
+    r = _yukle(istemci, did, "alim", dosya, onay=True)
+    assert r.status_code == 200, r.text
+    st = _stok(istemci, did)
+    assert "H.21003" not in st and D_(st["HM-1"]["alim_tutar"]) == 1000
+    # Satış raporunda dönemin hammadde / yarı mamul satışı yoksa (yalnız mamul satırları): anlaşılır mesaj, veri değişmez
+    r = _yukle(istemci, did, "satis", satis_raporu([("F21", EKIM, "03-1", 10)]))
+    assert r.status_code == 422 and r.json()["kod"] == "bos_dosya" and "satış kaynağı zorunlu değil" in r.json()["mesaj"]

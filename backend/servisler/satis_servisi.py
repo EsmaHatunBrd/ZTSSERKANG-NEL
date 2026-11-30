@@ -210,7 +210,10 @@ def onizle(s: Session, satirlar: list[dict]) -> dict:
         uyarilar.append(f"{len(kayitli)} satır zaten kayıtlı (aynı ürün, müşteri, tarih, fiyat, adet); atlanacak.")
     if hatalar:
         uyarilar.append("Hatalı satırlar düzeltilmeden hiçbir satır eklenmez.")
-    oz = ozet(okunan=len(satirlar), yeni=len(eklenecek), ayni=len(kayitli), atlanan=len(kayitli) + len(hatalar),
+    # Canias raporunda ürün kartı olmayan ve eksi miktarlı (iade) satırlar hata değil, atlanır: "Atlanan" sayısına girer
+    canias_atlanan = sum(1 for r in satirlar if r.get("kaynak") == "canias"
+                         and (r.get("iade") or (r.get("urun_kodu") or "").strip() in urunsuz_kodlar))
+    oz = ozet(okunan=len(satirlar), yeni=len(eklenecek), ayni=len(kayitli), atlanan=len(kayitli) + len(hatalar) + canias_atlanan,
               sorunlu_satirlar=[sorunlu(h["satir_no"], None, None, None, h["mesaj"]) for h in hatalar], uyarilar=uyarilar)
     cikis = {"okunan": len(satirlar), "eklenecek": len(eklenecek), "kayitli": len(kayitli), "hatalar": hatalar, "ozet": oz}
     if belge_tipleri:   # yalnız Canias raporunda

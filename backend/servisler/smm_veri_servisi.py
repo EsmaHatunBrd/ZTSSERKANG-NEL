@@ -234,6 +234,7 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
     tipler: dict[str, int] = defaultdict(int)
     pbr: dict[str, int] = defaultdict(int)
     masraf_top, eksi, donem_disi = SIFIR, 0, 0
+    hizmet: dict[str, int] = defaultdict(int)
     sut = co.SUTUNLAR[r.bicim]
     for satir_no, h in r.satirlar:
         kod = eo.kod_metni(r.hucre(h, "kod"))
@@ -242,6 +243,16 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             ozet.atlanan += 1
             ozet.sorun(satir_no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
             continue
+        if kod.upper().startswith("H."):   # hizmet kodu (nakliye, bakım vb.): stoklu malzeme değil, SMM stok alımına girmez
+            hizmet[kod] += 1
+            ozet.atlanan += 1
+            continue
+        if detay and "tarih" in r.sutun:   # aylık SMM: yalnız dönem ayındaki faturalar (rapor birkaç ayı kapsayabilir)
+            t = _canias_tarih(r.hucre(h, "tarih"))
+            if t is not None and not _donem_ici(d, t):
+                donem_disi += 1
+                ozet.atlanan += 1
+                continue
         miktar, h1 = _sayi(ozet, satir_no, kod, r.hucre(h, "miktar"), "Miktar")
         if detay:
             tutar, h2 = _sayi(ozet, satir_no, kod, r.hucre(h, "tutar"), sut["tutar"][0])
@@ -261,9 +272,6 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             masraf_top += satir_masraf
             tutar = tutar + (satir_masraf if masraf_dahil else SIFIR)
             tipler[_metin(r.hucre(h, "tip")) or "(boş)"] += 1
-            t = _canias_tarih(r.hucre(h, "tarih")) if "tarih" in r.sutun else None
-            if t is not None and not _donem_ici(d, t):
-                donem_disi += 1
         else:
             satir_masraf = (miktar * (birim_masraf or SIFIR)).quantize(_KURUS, rounding=ROUND_HALF_UP)
             masraf_top += satir_masraf
@@ -293,7 +301,7 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
         else:
             u.append(f"Masraflar alım tutarına dahil EDİLMEDİ ({mt} TL; seçiminiz).")
         if donem_disi:
-            u.append(f"{donem_disi} satırın Belge Tarihi {donem_adi(d)} dışında; satırlar yine de toplandı — dönem doğru mu kontrol edin.")
+            u.append(f"{donem_disi} satırın Belge Tarihi {donem_adi(d)} dışında; bu satırlar atlandı (yalnız dönem ayının faturaları alınır).")
     else:
         u.append("Özet raporunda alım tutarı Miktar × 'Satın Alma Fiyatı (TL)' (TL karşılığı sütunu) ile hesaplanır ve kuruşa yuvarlanır; birim fiyat "
                  "yuvarlanmış olabileceğinden fatura toplamından küçük fark çıkabilir. Kesin tutar için Detay raporunu yükleyin.")
@@ -305,6 +313,11 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             u.append(f"Para birimi (P. Br.) dağılımı: {', '.join(f'{k} {v}' for k, v in sorted(pbr.items()))} satır.")
     if eksi:
         u.append(f"{eksi} satırda miktar eksi (iade olabilir — doğrulanmalı); toplama dahil edildi.")
+    if hizmet:
+        u.append(f"Hizmet kodları (H.…) stoklu malzeme olmadığı için alınmadı: {len(hizmet)} kod, {sum(hizmet.values())} satır. "
+                 f"Örnek: {_ornek(hizmet)}.")
+    if not detay:
+        u.append("Özet raporunda tarih yok: raporu Canias'tan yalnız dönem ayı için alın.")
     ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": True, "masraf_dahil_secilebilir": True,
           "masraf_tutari": masraf_top, "masraf_dahil": masraf_dahil}
     return {k: dict(v) for k, v in toplam.items()}, adlar, ozet, ek
@@ -610,6 +623,9 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
     ozet: eo.Ozet = h["ozet"]
     ek = h["ek"]
     ne = "hesap" if kaynak in MIZANLAR else "kalem"
+    if kaynak == "satis" and h["yeni_sayi"] == 0 and ek.get("bicim") not in (None, "sablon"):
+        raise DogrulamaHatasi(f"Bu Satış Raporu'nda {donem_adi(d)} için dönemde kalemi olan hammadde / yarı mamul (150 / 151) satışı yok; "
+                              "yazılacak bir şey bulunmadı (satış kaynağı zorunlu değil). Önizlemedeki uyarılara bakın.", kod="bos_dosya")
     satir_kaybi_denetle(h["mevcut_sayi"], h["yeni_sayi"], onay, ne)
     alanlar = h.get("alanlar") or k["alanlar"]
     anahtarlar = h.get("anahtarlar") or (kaynak,)
