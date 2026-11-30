@@ -30,10 +30,11 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
 ## Her ay sonunda sırayla
 
 - [ ] **Maliyet Muhasebesi › Dönemler › Yeni dönem aç** (açılış stoku önceki ayın sayımından devreder). O ayın SMM Excel'i hazırsa onun yerine 'SMM Excel'inden yükle' (şablonu yok, kendi Excel'iniz; aşağıya bakın).
-- [ ] **Veri Girişi**'nde dönemi seçin, kaynakları yükleyin: **10 Alım ve satış** (zorunlu).
+- [ ] **Veri Girişi**'nde dönemi seçin, kaynakları yükleyin: **10 Alımlar** (zorunlu; Canias 'Alımlar Detay' ya da 'Alımlar Özet' raporu olduğu gibi, masraf seçimiyle).
+- [ ] **10b Satışlar** (Canias 'Satış Raporu' olduğu gibi; hammadde / yarı mamul satışı varsa).
 - [ ] **11 Alım iadeleri** (iade varsa).
 - [ ] **12 Üretim miktarları** (zorunlu).
-- [ ] **13 Sayım** (zorunlu).
+- [ ] **13 Sayım** (zorunlu; Canias 'Stok Raporu Detay' ya da 'Stok Raporu Özet' olduğu gibi yüklenebilir).
 - [ ] **14 Şahit numune** (varsa).
 - [ ] **15 Gider mizanı** (zorunlu; 720 / 730).
 - [ ] **16 Stok mizanı** (150 / 151 / 152; SMM özetindeki stok kıyası için).
@@ -55,7 +56,7 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
 | 07 | Satış geçmişi (geçen yıl satış fiyatları) | Fiyat Çalışması › Satış Geçmişi › dosya seç | `11-16-2026-07-satis-gecmisi.xlsx` | Muhasebe (satış raporundan) | Sezon başında (geçen yılın tamamı); istenirse ay sonunda ek |
 | 08 | Geçmiş yılların liste fiyatları (yalnız Berrak) | Fiyat Çalışması › Analiz › 'Liste çalışması' sekmesi › 'Excel'den yükle' | `11-16-2026-08-liste-fiyatlari.xlsx` | Muhasebe / satış | Sezon başında (yılda bir; önceki yılların listesi) |
 | 09 | Canias ürün ağacı dökümü (kalıcı üretim reçeteleri) | Maliyet Muhasebesi › Reçeteler › 'Canias ürün ağacı dökümünü yükle' | `11-16-2026-09-canias-urun-agaci.xlsx` | Muhasebe | Gerektikçe (Canias'ta reçete değişince); her ay yeniden yüklenmez |
-| 10 | SMM · Alım ve satış (HM-YM ALIŞ SATIŞ) | Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Alım ve satış' satırı › 'Yükle' / 'Yeniden yükle' | `11-16-2026-10-smm-alim-satis.xlsx` | Muhasebe (Canias alış / satış raporundan) | Her ay sonunda (zorunlu kaynak) |
+| 10 | SMM · Alımlar (Canias 'Alımlar Detay / Özet' olduğu gibi; yedek: HM-YM ALIŞ SATIŞ şablonu) | Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Alımlar' satırı › 'Yükle' / 'Yeniden yükle' | `11-16-2026-10-smm-alim-satis.xlsx` (yedek) | Muhasebe (Canias Alımlar raporu) | Her ay sonunda (zorunlu kaynak) |
 | 11 | SMM · Alım iadeleri (İADELER) | Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Alım iadeleri' satırı › 'Yükle' / 'Yeniden yükle' | `11-16-2026-11-smm-iadeler.xlsx` | Muhasebe | Her ay sonunda (iade varsa) |
 | 12 | SMM · Üretim miktarları (ÜRETİM) | Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Üretim miktarları' satırı › 'Yükle' / 'Yeniden yükle' | `11-16-2026-12-smm-uretim.xlsx` | Muhasebe (Canias üretim raporundan) | Her ay sonunda (zorunlu kaynak) |
 | 13 | SMM · Dönem sonu sayım (DSS) | Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Sayım (dönem sonu stok)' satırı › 'Yükle' / 'Yeniden yükle' | `11-16-2026-13-smm-sayim.xlsx` | Muhasebe (sayım tutanağından) | Her ay sonunda (zorunlu kaynak) |
@@ -97,6 +98,14 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
     - Yalnız sistemde fiyatı olan ve fiyatı DEĞİŞEN kodlar yazılır. Kartı / fiyatı olmayan kodlar önizlemede 'yeni' görünür ama YAZILMAZ: onlar için şablon 01 (Veri Aktar › Satın alma fiyat listesi) kullanılır.
     - Elle girilmiş (Malzeme Fiyatları ekranından yazılmış) geçerli fiyatlar varsayılan olarak KORUNUR; önizlemede 'korunsun / üzerine yazılsın' seçilir. %15 (TL) / %10 (döviz) üzeri değişimler uyarı olarak listelenir.
     - Bu dosya şablon 01 ile aynı düzendedir: aynı dosya Veri Aktar'a da yüklenebilir (orada kart bilgileri de okunur). Son yükleme geri alınabilir (eklenen fiyat kayıtları silinir).
+- **Canias Alımlar Detay olduğu gibi yüklenebilir (30.11.2026):** Canias'tan alınan 'Alımlar Detay' raporu (sayfa `TBLDTLRESULT`, 27 sütun) hiç düzenlenmeden aynı pencereye yüklenir. İlk 5 satırdaki başlıkta Malzeme + Belge Tarihi + Satın Alma Fiyatı + Satın Alma Para Birimi birlikte varsa dosya Canias düzeni sayılır; şablon 02 yolu yedek olarak çalışmaya devam eder.
+    - Okunan sütunlar (yalnız bunlar): Malzeme → kod · Belge Tarihi (Excel tarihi ya da seri gün sayısı, ör. 46175 = 02.06.2026) · Satın Alma Fiyatı + Satın Alma Para Birimi → fiyat, malzemenin kendi para biriminde · Miktar → aynı gündeki satırların ağırlığı · Gelen Fatura Tipi → yalnız sayım.
+    - Malzeme başına fiyat = EN SON belge tarihli satırın Satın Alma Fiyatı (son alış; ortalama değil — doğrulanmalı). Aynı son tarihte birden çok satır: aynı para birimindeyse miktar ağırlıklı ortalama (6 ondalık), farklıysa en büyük miktarlı satır alınır ve uyarı verilir. Fiyatı ya da miktarı 0 / eksi olan satırlar seçime katılmaz, sayısı önizlemede yazar.
+    - Masraflar (Toplam Masraf, Diğer Masraflar) fiyata EKLENMEZ — doğrulanmalı. 'Satın Alma Fiyatı(TL)' kullanılmaz (döviz fiyat, uygulamanın mevcut kur kurallarıyla çevrilir).
+    - Gelen Fatura Tipi süzülmez; önizleme tipe göre satır sayısını gösterir (ör. A1 595, A7 220, MT1 45). A1 dışındakiler (MT1, D1 ...) iade/masraf faturası olabilir — doğrulanmalı.
+    - Geçerlilik tarihi yine ekranda seçilen tarihtir; belge tarihi bilgi olarak önizlemede ('Son alış' sütunu) ve fiyat kaydının nedeninde ('Canias Alımlar Detay, son alış GG.AA.YYYY') görünür. Para birimi değişen malzeme (ör. USD → EUR) uyarıyla yazılır.
+    - Kartı olmayan kodlar (PLT, yeni hammadde ...) yazılmaz, sayısı önizlemede yazar. Elle girilmiş fiyatları koruma seçeneği, %15 / %10 uyarıları ve 'Son yükleme — Geri al' aynen geçerlidir.
+    - Tedarikçi Num. ve Tedarikçi Adı okunmaz, saklanmaz (KVKK, veri en azı). Canias 'Stok Raporu' bu pencereye yüklenirse anlaşılır hatayla reddedilir.
 - **Sık hatalar:**
     - CSV ya da eski .xls yüklemek: dosya seçici yalnız .xlsx / .xlsm gösterir; başka uzantı anlaşılır bir mesajla reddedilir.
     - Fiyat hücresine sayıya çevrilemeyen bir şey yazmak: satır sorunlu listesine düşer, yazılmaz (0 yazılmaz).
@@ -181,6 +190,13 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
     - Ürün sistemde olmalı ve dosyada bir kez geçmeli. Hatalı satır varsa önizlemede listelenir ve hiçbir satır yazılmaz.
     - Kayıtlar seçili çalışmaya yazılır; yeni çalışma kopyalanırken taşınmaz.
     - Uygulamadaki 'Şablonu indir' bağlantısı aynı başlıkları verir (Veri Aktar › Stokta kalan).
+- **Canias Stok Raporu Detay olduğu gibi yüklenebilir (30.11.2026):** Canias'tan alınan 'Stok Raporu Detay' (sayfa `IASINVITEMLIST`, 17 sütun, depo/parti başına satır) hiç düzenlenmeden aynı sekmeye yüklenir. İlk 5 satırdaki başlıkta Malzeme + Toplam Stok + Rapor PB. birlikte varsa Canias düzeni sayılır; şablon 06 yolu yedek olarak çalışmaya devam eder.
+    - Okunan sütunlar (yalnız bunlar): Malzeme → ürün kodu · Toplam Stok → adet · Rapor PB. → birim maliyet · Depo, Stok Birimi, Para Birimi → denetim ve sayım.
+    - Ürün başına stok adedi = tüm depoların Toplam Stok toplamı (depo süzmesi yok — doğrulanmalı). Birim maliyet = aynı ürünün satırlarında 'Rapor PB.' miktar ağırlıklı ortalaması (yalnız stoku artı olan satırlar; 6 ondalık). 'Rapor PB.' sütununun birim maliyet olduğu doğrulanmadı — önizlemede 'doğrulanmalı' notu çıkar.
+    - Yalnız ürün kartı olan kodlar (mamul, 03…) alınır; diğerleri (hammadde, ambalaj, palet) hata sayılmaz, atlanır ve sayısı yazılır. Depolar toplamı 0 olan ve kaydı olmayan ürüne boş kayıt açılmaz.
+    - Hata satırı (hiçbir şey yazılmaz): depolar toplamı eksi çıkan ürün, aynı üründe birden çok stok birimi, TL dışı para birimi, stoku olup 'Rapor PB.' boş olan ürün. Eksi depo satırları uyarıda sayılır (adede dahil, ortalamaya katılmaz).
+    - Raporda enflasyon ve üretim adedi yok: ürünün mevcut kaydındaki elle girilmiş enflasyon / üretim adedi korunur.
+    - 'Stok Raporu Özet' (sayfa `Pivot`) birim maliyet içermediği için reddedilir: 'Stokta kalan için birim maliyet gerekir; Stok Raporu Detay'ı yükleyin'.
 - **Sık hatalar:**
     - Enflasyonu yüzde sayı olarak yazmak (40): %4000 sayılır ve reddedilir; 0,40 ya da %40 yazın.
     - stok_adet > 0 iken birim maliyeti boş bırakmak.
@@ -256,9 +272,19 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
 - **Boş yüklenirse:** Hata: 'dosyada reçete satırı yok'. Mevcut veri değişmez.
 - **Uygulamada 'Şablonu indir':** Maliyet Muhasebesi › Reçeteler › 'Canias ürün ağacı dökümünü yükle' kartına (SmmReceteler)
 
-### 10 · SMM · Alım ve satış (HM-YM ALIŞ SATIŞ)
+### 10 · SMM · Alımlar (Canias 'Alımlar' raporu; yedek: HM-YM ALIŞ SATIŞ şablonu)
 
-- **Nereye:** Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Alım ve satış' satırı › 'Yükle' / 'Yeniden yükle'
+> **Canias raporu olduğu gibi yüklenebilir (30.11.2026'dan beri, önerilen yol).** Canias'tan 'Alımlar Detay' (sayfa `TBLDTLRESULT`) ya da 'Alımlar Özet' (sayfa `TBLSMRRESULT`) raporunu hiç değiştirmeden 'Alımlar' satırına yükleyin. Uygulama biçimi başlıktan tanır (önizlemede 'Canias Alımlar Detay / Özet' yazar).
+>
+> - **Detay'dan okunan sütunlar:** Malzeme, Malzeme Açıklaması, Miktar, Miktar Br., Toplam Net(TL), Toplam Masraf(TL), Diğer Masraflar(TL), Gelen Fatura Tipi, Belge Tarihi. Tedarikçi Num. / Tedarikçi Adı ve sipariş / ödeme sütunları OKUNMAZ, saklanmaz. Alım miktarı = Σ Miktar; alım tutarı = Σ Toplam Net(TL) (Miktar × fiyat değil).
+> - **Özet'ten okunan sütunlar:** Malzeme, Malzeme Açıklaması, Miktar, Miktar Br., P. Br. ve P. Br.'den SONRAKİ 'Satın Alma Fiyatı (TL)' (TL karşılığı; öndeki aynı adlı sütun P. Br. cinsinden fiyattır, okunmaz). Tutar = Miktar × TL fiyat, kuruşa yuvarlanır (yarım yukarı); birim fiyat yuvarlanmış olabileceğinden kesin tutar için Detay önerilir. 'Toplam Masraf (TL)' okunmaz.
+> - **Masraf seçimi zorunlu:** Yüklemeden önce 'Masraflar alım tutarına dahil edilsin mi?' Evet / Hayır seçilir (varsayılan yok; seçilmeden 'Uygula' pasif). Evet: Detay'da Toplam Masraf(TL) + Diğer Masraflar(TL) alım tutarına eklenir. Özet raporunda 'Evet' seçilemez (masraf sütununun anlamı doğrulanmadı). Seçim günlüğe ve yükleme yedeğine yazılır.
+> - **Uyarılar (önizlemede):** Gelen Fatura Tipi başına satır sayısı; A1 dışındaki tipler (A7, A9, A11, MT1, D1 ...) 'iade / masraf faturası olabilir — doğrulanmalı' (hiçbiri süzülmez, hepsi toplanır); Belge Tarihi dönem dışında olan satır sayısı (yine toplanır); eksi miktar.
+> - Döviz: tutarlar TL sütunlarından alınır, kur çevrimi yapılmaz. Canias raporu yalnız ALIMI yazar; satış ayrı kaynaktır (10b), biri yüklenince diğeri silinmez.
+>
+> Aşağıdaki şablon (ve SMM Excel'inin HM-YM ALIŞ SATIŞ sayfası) yedek yol olarak çalışmaya devam eder; bu birleşik dosya alım kaynağına yüklenince alımla birlikte 'Satış' satırlarının miktarını da (10b Satışlar kaynağı) yazar.
+
+- **Nereye:** Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Alımlar' satırı › 'Yükle' / 'Yeniden yükle'
 - **Dosya:** `sablonlar/11-16-2026-10-smm-alim-satis.xlsx` · doldurulacak sayfa: 'HM-YM ALIŞ SATIŞ'
 - **Kim / ne sıklıkla:** Muhasebe (Canias alış / satış raporundan) · Her ay sonunda (zorunlu kaynak)
 - **Sütunlar:** Zorunlu: B Malzeme(Sınıf)Kodu, G Giriş Miktarı, K Tutar (TL), T Hareket Türü. İsteğe bağlı: C Malzeme Açıklaması, F Birim, L Çıkış Miktarı. Diğer sütunlar okunmaz (yer tutucu).
@@ -277,7 +303,20 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
     - Tutarı döviz olarak bırakmak: K TL kabul edilir, ortalama maliyet bozulur.
     - Sütun eklemek / silmek: miktar ve tutar yanlış sütundan okunur.
 - **Boş yüklenirse:** Hata verir (boş dosya); bu kaynağın dönemdeki değerleri DEĞİŞMEZ. Yeni dosyada mevcut kalemlerin yarısından azı varsa 'N kalem silinecek. Emin misiniz?' diye sorulur. Yanlış yüklemede 'Son yükleme — Geri al' ile önceki duruma dönülür.
-- **Uygulamada 'Şablonu indir':** Maliyet Muhasebesi › Veri Girişi › 'Alım ve satış' satırının yanına (SmmVeri KaynakSatiri)
+- **Uygulamada 'Şablonu indir':** Maliyet Muhasebesi › Veri Girişi › 'Alımlar' satırının yanına (SmmVeri KaynakSatiri)
+
+### 10b · SMM · Satışlar (Canias 'Satış Raporu'; şablonu yok)
+
+- **Nereye:** Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Satışlar (hammadde / yarı mamul)' satırı › 'Önizle' › 'Uygula'
+- **Dosya:** Canias 'Satış Raporu' (sayfa `IASSALHEADLIST`) olduğu gibi; şablonu yoktur. Okuma Satış Geçmişi (07) ile aynı Canias okuyucusudur.
+- **Kim / ne sıklıkla:** Muhasebe · Her ay sonunda (hammadde / yarı mamul satışı varsa; zorunlu değil)
+- **Okunan sütunlar:** Malzeme, Miktar, Başlangıç Tarihi (Excel seri tarih de olur), Satış Belge Tipi. Müşteri adı, adres vb. okunmaz, saklanmaz.
+- **Uygulama nasıl okur:**
+    - Bugünkü SMM Excel'inde satış miktarı yalnız 'HM-YM ALIŞ SATIŞ' sayfasının 'Satış' satırlarından gelir ve SMM tablosunda 150 / 151 (ilk madde, yarı mamul) hareketinden düşülür. Mamul (152) satışı SMM'nin kendisidir (620 = üretilen + 152 hareketi). Bu yüzden Satış Raporu'ndan YALNIZ dönemde kalemi olan ve türü / mizan kodu 150 ya da 151 grubunda olan kodların miktarı alınır.
+    - Atlanan ve önizlemede sayısıyla söylenen satırlar: mamul / ticari mal kodları; dönemde kalemi olmayan kodlar (yeni kart açılmaz; gerekiyorsa önce alım / sayımı yükleyip satışı yeniden yükleyin); türü / mizan kodu boş kalemler; tarihi dönem ayının dışında olan satırlar.
+    - Eksi miktar ve okunamayan tarih / miktar satırı sorunlu listelenir, yazılmaz. F01 / F21 dışındaki belge tipleri 'doğrulanmalı' uyarısıyla satış sayılır.
+    - Yükleme yalnız satış miktarını baştan yazar; alımlar değişmez. Son yükleme geri alınabilir.
+
 
 ### 11 · SMM · Alım iadeleri (İADELER)
 
@@ -321,6 +360,14 @@ Sezon içinde gerektikçe: **02 Malzeme fiyat listesi** (fiyat değişince, revi
 - **Uygulamada 'Şablonu indir':** Maliyet Muhasebesi › Veri Girişi › 'Üretim miktarları' satırının yanına (SmmVeri KaynakSatiri)
 
 ### 13 · SMM · Dönem sonu sayım (DSS)
+
+> **Canias raporu olduğu gibi yüklenebilir (30.11.2026'dan beri).** Canias 'Stok Raporu Özet' (sayfa `Pivot`; 1. satırdaki tek hücrelik 'Toplam Stok' başlık değildir, başlık 2. satırdadır) ya da 'Stok Raporu Detay' (sayfa `IASINVITEMLIST`) 'Sayım (dönem sonu stok)' satırına değiştirilmeden yüklenir.
+>
+> - **Okunan sütunlar:** Malzeme, Malzeme Açıklaması, Stok Birimi, Toplam Stok (Detay'da ayrıca Depo yalnız uyarı için). '2.Toplam Stok', parti, rezervasyon vb. okunmaz.
+> - Detay'da depo / parti satırları malzeme başına toplanır; depo süzmesi YOKTUR ('tüm depolar toplandı — doğrulanmalı' uyarısı). Depo bazında eksi stok toplama dahildir; eksi satır sayısı ve toplamı eksi çıkan malzemeler önizlemede söylenir.
+> - 'Genel Toplam' / boş kodlu satırlar okunmaz. Stoku 0 olup dönemde kalemi olmayan kodlar için kart açılmaz.
+> - Önizlemede her zaman: 'Canias kayıt stoku yüklendi; fiziki sayımla aynı olduğu doğrulanmalı.'
+> - Sayım kuralları aynıdır: raporda olmayan kalemin sayımı 0 olur.
 
 - **Nereye:** Maliyet Muhasebesi › Veri Girişi › (dönemi seçin) › 'Sayım (dönem sonu stok)' satırı › 'Yükle' / 'Yeniden yükle'
 - **Dosya:** `sablonlar/11-16-2026-13-smm-sayim.xlsx` · doldurulacak sayfa: 'DSS'
@@ -449,6 +496,10 @@ Kritik: DBS, HM-YM ALIŞ SATIŞ, DSS ve TABLO sayfalarından biri eksikse dosya 
 ## Muhasebeye açık sorular
 
 - **ÜRETİM sayfası O sütunu:** uygulama bu sütunu dönemin (ayın) üretim miktarı olarak kullanıyor; SMM Excel'indeki açıklamada 'yıl içi toplam' deniyor. Aylık kaynakta ayın üretimi mi, yıl başından toplam mı yazılacak? Şablon 12 şimdilik 'dönemde üretilen miktar' diyor.
+- **Canias Alımlar raporu masrafları:** Detay'daki 'Toplam Masraf(TL)' ve 'Diğer Masraflar(TL)' alım (stok) maliyetine dahil mi? Özet'teki 'Toplam Masraf (TL)' birim başına TL mi, yüzde mi? Şimdilik her yüklemede kullanıcı seçiyor.
+- **Gelen Fatura Tipi:** A7, A9, A11, MT1, D1 tipleri alım mı (iade / masraf / fiyat farkı faturası olabilir)? Şimdilik hepsi alım olarak toplanıyor.
+- **Satış Raporu:** SMM'de yalnız hammadde / yarı mamul (150 / 151) satışları alınıyor (bugünkü HM-YM ALIŞ SATIŞ gibi); doğru mu? Dönem için 'Başlangıç Tarihi' mi kullanılmalı? F01 / F21 dışındaki belge tipleri satış mı?
+- **Stok Raporu:** Canias kayıt stoku fiziki sayımın yerine geçer mi; tüm depolar mı toplanmalı (ör. 008 / 016 hariç mi); depo bazında eksi stok nasıl ele alınmalı?
 - **Üretim Adetleri 'NET SÜRE' / 'TOPLAM SÜRE' birimi:** şablonda saat (vardiya başına) varsayıldı; Excel'inizdeki birimle teyit edin.
 
 ## Doğrulama

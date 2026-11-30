@@ -1125,6 +1125,26 @@ class FiyatBuyukDegisim(BaseModel):
     oran: str                                 # yeni/eski - 1 (0.2 = %20)
 
 
+class CaniasAlimFiyati(BaseModel):
+    """Canias Alımlar Detay'dan malzeme başına seçilen son alış fiyatı. yontem: tek | agirlikli_ortalama | en_buyuk_miktar."""
+    kod: str
+    fiyat: str
+    para: str
+    belge_tarihi: date
+    satir_sayisi: int                         # son belge tarihindeki satır sayısı
+    yontem: str
+
+
+class CaniasAlimOzeti(BaseModel):
+    """Fiyat listesi Canias 'Alımlar Detay' raporundan okunduysa (yoksa null). notlar: doğrulanmamış kurallar dahil açıklamalar."""
+    rapor: str
+    notlar: list[str] = []
+    fatura_tipleri: dict[str, int] = {}       # Gelen Fatura Tipi -> satır sayısı
+    sifir_fiyat_atlanan: int = 0
+    sifir_miktar_atlanan: int = 0
+    fiyatlar: list[CaniasAlimFiyati] = []
+
+
 class FiyatListesiOnizleme(BaseModel):
     yeni: list[FiyatYeni]
     degisen: list[FiyatDegisen]
@@ -1134,6 +1154,7 @@ class FiyatListesiOnizleme(BaseModel):
     elle: list[FiyatListesiElle] = []         # geçerli fiyatı elle girilmiş ve dosyada farklı olan kalemler (varsayılan: korunur)
     buyuk_degisim: list[FiyatBuyukDegisim] = []   # eşikten (TL %15, döviz %10) fazla değişen fiyatlar
     ozet: YuklemeOzeti = YuklemeOzeti()
+    canias: CaniasAlimOzeti | None = None     # Canias 'Alımlar Detay' yüklendiyse özet
 
 
 class FiyatListesiUygulama(BaseModel):
@@ -2449,6 +2470,16 @@ class StokDevriAktarimHatasi(BaseModel):
     mesaj: str
 
 
+class CaniasStokOzeti(BaseModel):
+    """Stokta kalan Canias 'Stok Raporu Detay' raporundan okunduysa (yoksa null)."""
+    rapor: str
+    notlar: list[str] = []
+    kartsiz_kod: int = 0                      # ürün kartı olmadığı için atlanan kod
+    kartsiz_satir: int = 0
+    eksi_depo_satiri: int = 0                 # Toplam Stok eksi olan depo/parti satırı (adede dahil, ortalamaya katılmaz)
+    depo_sayisi: int = 0
+
+
 class StokDevriOnizle(BaseModel):
     sutunlar: dict[str, str | None]   # beklenen sütun -> dosyada bulunan başlık (yoksa null)
     satirlar: list[StokDevriAktarimSatiri]
@@ -2457,6 +2488,7 @@ class StokDevriOnizle(BaseModel):
     degisen: int
     ayni: int
     ozet: YuklemeOzeti = YuklemeOzeti()
+    canias: CaniasStokOzeti | None = None     # Canias 'Stok Raporu Detay' yüklendiyse özet
 
 
 class StokDevriUygula(BaseModel):
@@ -2991,3 +3023,30 @@ class FiyatKitabiSablonOnizleme(BaseModel):
 
 class FiyatKitabiSablonKaydi(BaseModel):
     sablon: FiyatKitabiSablonOzeti
+
+
+# ---------------------------------------------------------------- SMM aylık veri girişi: Canias raporları olduğu gibi (11-30-2026)
+class SmmKaynakBicimi(BaseModel):
+    """Okunan dosyanın biçimi. bicim: alim_detay | alim_ozet | satis | stok_detay | stok_ozet (Canias raporu), birlesik (eski alım-satış
+    şablonu / SMM Excel düzeni: alım + satış birlikte), sablon (diğer şablonlar). Canias Alımlar raporunda masraf seçimi zorunludur
+    (`masraf_secimi_gerekli`); Özet raporunda 'dahil' seçilemez (`masraf_dahil_secilebilir` false). `masraf_tutari`: Detay'da Σ (Toplam
+    Masraf + Diğer Masraflar) TL."""
+    bicim: str | None = None
+    bicim_ad: str | None = None
+    masraf_secimi_gerekli: bool = False
+    masraf_dahil_secilebilir: bool = False
+    masraf_tutari: str | None = None
+    masraf_dahil: bool | None = None
+
+
+class SmmKaynakOnizlemeCanias(SmmKaynakOnizleme, SmmKaynakBicimi):
+    """Aylık kaynak önizlemesi + okunan biçim ve masraf seçimi."""
+
+
+class SmmKaynakYuklemeSonucuCanias(SmmKaynakYuklemeSonucu, SmmKaynakBicimi):
+    """Aylık kaynak yüklemesinin özeti + okunan biçim ve masraf seçimi."""
+
+
+class SmmVeriYuklemeCikis(SmmVeriDurumu):
+    """Kaynak yükleme yanıtı: veri durumu + yüklemenin özeti (biçim ve masraf seçimi dahil)."""
+    yukleme: SmmKaynakYuklemeSonucuCanias | None = None

@@ -585,7 +585,7 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, yil: int | None = None, ay:
     d.excel_ozet = veri["excel_ozet"]
     zaman = datetime.now().isoformat(timespec="seconds")
     d.veri_kaynaklari = {k: {"dosya": d.kaynak_dosya, "zaman": zaman, "kullanici": kullanici, "satir": None, "excel": True}
-                         for k in ("alim", "iade", "uretim", "sayim", "sahit", "gider_mizan", "stok_mizan")}
+                         for k in ("alim", "satis", "iade", "uretim", "sayim", "sahit", "gider_mizan", "stok_mizan")}
     kalemler = [m.SmmKalem(donem_id=d.id, **x) for x in veri["kalemler"].values()]
     s.add_all(kalemler)
     s.add_all(m.SmmReceteSatiri(donem_id=d.id, **x) for x in veri["receteler"])

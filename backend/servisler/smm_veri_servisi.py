@@ -8,16 +8,22 @@ bulunamayan sütun SMM Excel düzenindeki yerinden okunur (uyarıyla). Bkz. smm_
 Yükleme güvenliği: önce önizleme (`kaynak_onizle`: yeni / değişen / aynı / silinecek, sorunlu satırlar); okunabilen satır yoksa red
 (mevcut veri DEĞİŞMEZ); mevcut verinin yarısından azı gelirse `onay` olmadan yazılmaz (409 `satir_kaybi_onayi`). Sayıya çevrilemeyen
 hücre 0 sayılmaz: satır sorunlu listelenir ve yazılmaz. Yazmadan önce o kaynağın dönemdeki verisi yedeklenir; `son_yuklemeyi_geri_al`
-bir önceki hâli birebir geri yazar. Bir kaynak yüklenince o kaynağın alanları dönemin tüm kalemlerinde sıfırlanıp dosyadakilerle yazılır."""
+bir önceki hâli birebir geri yazar. Bir kaynak yüklenince o kaynağın alanları dönemin tüm kalemlerinde sıfırlanıp dosyadakilerle yazılır.
+
+Canias raporları olduğu gibi (11-30-2026; bkz. smm_canias_okuyucu): alım kaynağı 'Alımlar Detay' / 'Alımlar Özet', satış kaynağı 'Satış
+Raporu', sayım kaynağı 'Stok Raporu Detay' / 'Özet'. Önce Canias raporu tanınır; tanınmazsa bugünkü şablon / SMM Excel düzeni okunur
+(yedek yol). Alım ve satış ayrı kaynaktır; eski birleşik alım-satış dosyası alım kaynağına yüklenince ikisini birden yazar. Alımlar
+raporunda masrafın alım tutarına dahil olup olmadığı DOĞRULANMADI: yüklemede kullanıcı seçer (`masraf_dahil`, varsayılan yok)."""
 import io
 from collections import defaultdict
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..depo import modeller as m
+from . import smm_canias_okuyucu as co
 from . import smm_excel_okuyucu as eo
 from . import yukleme_yedegi as yy
 from .donusum import decimal_str
@@ -27,8 +33,11 @@ from .smm_mizan_servisi import elle_sayisi, elle_uyarisi
 from .smm_servisi import MAKS_BAYT, SIFIR, _d, _metin, donem_adi, donem_cikis, donem_getir, kilit_denetle
 
 # kaynak -> ad, şablon kimliği, sıfırlanacak kalem alanları
+# Alım ve satış ayrı kaynaktır (Canias'ta ayrı raporlar): biri yüklenince diğerinin alanı değişmez. Eski birleşik şablon (10, HM-YM ALIŞ
+# SATIŞ düzeni) alım kaynağına yüklenince ikisini birden yazar (BIRLESIK_ALANLAR; o zaman satış kaynağının "son yükleme"si de o dosyadır).
 KAYNAKLAR = {
-    "alim": {"ad": "Alım ve satış", "sablon": "smm_alim_satis", "alanlar": ("alim_miktar", "alim_tutar", "satis_miktar")},
+    "alim": {"ad": "Alımlar", "sablon": "smm_alim_satis", "alanlar": ("alim_miktar", "alim_tutar")},
+    "satis": {"ad": "Satışlar (hammadde / yarı mamul)", "sablon": None, "alanlar": ("satis_miktar",)},
     "iade": {"ad": "Alım iadeleri", "sablon": "smm_iadeler", "alanlar": ("iade_miktar", "iade_tutar")},
     "uretim": {"ad": "Üretim miktarları", "sablon": "smm_uretim", "alanlar": ("uretim_miktar",)},
     "sayim": {"ad": "Sayım (dönem sonu stok)", "sablon": "smm_sayim", "alanlar": ("sayim_miktar",)},
@@ -37,6 +46,8 @@ KAYNAKLAR = {
     "stok_mizan": {"ad": "Stok mizanı (150 / 151 / 152)", "sablon": "smm_stok_mizani", "alanlar": ()},
 }
 ZORUNLU = ("alim", "uretim", "sayim", "gider_mizan")   # bunlar olmadan SMM hesabı anlamsız
+BIRLESIK_ALANLAR = ("alim_miktar", "alim_tutar", "satis_miktar")   # eski birleşik alım-satış dosyasının yazdığı alanlar
+SATIS_GRUPLARI = ("150", "151")   # satış miktarı SMM'de yalnız bu grupların hareketinden düşülür (bkz. _satis_dosyasi)
 MIZANLAR = ("gider_mizan", "stok_mizan")
 
 # ---------------------------------------------------------------- dosya tanımları (Canias raporu gelince: eş anlamlıyı buraya ekleyin)
@@ -95,30 +106,38 @@ def _kalemler(s: Session, d: m.SmmDonem) -> dict[str, m.SmmKalem]:
     return {k.kod: k for k in s.scalars(select(m.SmmKalem).where(m.SmmKalem.donem_id == d.id))}
 
 
-def _kaydet_kaynak(d: m.SmmDonem, kaynak: str, dosya: str | None, satir: int, kullanici: str) -> None:
+def _kaydet_kaynak(d: m.SmmDonem, kaynak: str, dosya: str | None, satir: int, kullanici: str, ek: dict | None = None,
+                   anahtarlar: tuple[str, ...] | None = None) -> None:
+    """Kaynağın son yüklemesi. `anahtarlar`: aynı dosyanın yazdığı kaynaklar (eski birleşik alım-satış dosyası: alim + satis)."""
     v = dict(d.veri_kaynaklari or {})
-    v[kaynak] = {"dosya": (dosya or "")[-200:] or None, "zaman": datetime.now().isoformat(timespec="seconds"), "kullanici": kullanici,
-                 "satir": satir, "excel": False}
+    ek = ek or {}
+    bilgi = {"dosya": (dosya or "")[-200:] or None, "zaman": datetime.now().isoformat(timespec="seconds"), "kullanici": kullanici,
+             "satir": satir, "excel": False, **({"bicim": ek["bicim"]} if ek.get("bicim") else {}),
+             **({"masraf_dahil": ek["masraf_dahil"]} if ek.get("masraf_dahil") is not None else {})}
+    for a in anahtarlar or (kaynak,):
+        v[a] = {**bilgi, **({"birlesik": True} if a != kaynak else {})}
     d.veri_kaynaklari = v
 
 
 # ---------------------------------------------------------------- dosyayı okuma (yazmaz)
-def _oku(icerik: bytes, kaynak: str) -> tuple[eo.Okunan, eo.Ozet]:
+def _oku(icerik: bytes, kaynak: str, wb=None) -> tuple[eo.Okunan, eo.Ozet]:
     t = TANIMLAR[kaynak]
-    wb = eo.calisma_kitabi(icerik, MAKS_BAYT)
+    kendi = wb is None
+    wb = eo.calisma_kitabi(icerik, MAKS_BAYT) if kendi else wb
     try:
         o = eo.oku(wb, t, _DIGER[kaynak])
     finally:
-        wb.close()
+        if kendi:
+            wb.close()
     ozet = eo.Ozet(okunan=len(o.satirlar), uyarilar=list(o.uyarilar))
     if baslik_anahtari(o.sayfa) not in {baslik_anahtari(a) for a in t.sayfalar}:
         ozet.uyarilar.insert(0, f"'{t.sayfalar[0]}' adlı sayfa yok; '{o.sayfa}' sayfası okundu.")
     return o, ozet
 
 
-def _kalem_dosyasi(icerik: bytes, kaynak: str) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict], eo.Ozet]:
+def _kalem_dosyasi(icerik: bytes, kaynak: str, wb=None) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict], eo.Ozet]:
     """Kalem kaynağı: kod -> {kalem alanı: toplam}; kod -> {ad, birim}; özet (okunan, atlanan, sorunlu, uyarılar)."""
-    o, ozet = _oku(icerik, kaynak)
+    o, ozet = _oku(icerik, kaynak, wb)
     toplam: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: SIFIR))
     adlar: dict[str, dict] = {}
     t = TANIMLAR[kaynak]
@@ -167,6 +186,254 @@ def _kalem_dosyasi(icerik: bytes, kaynak: str) -> tuple[dict[str, dict[str, Deci
     return {k: dict(v) for k, v in toplam.items()}, adlar, ozet
 
 
+# ---------------------------------------------------------------- Canias raporları olduğu gibi (bkz. smm_canias_okuyucu)
+_KURUS = Decimal("0.01")
+MASRAF_OZET_HATASI = ("Özet raporunda masraf sütununun anlamı doğrulanmadı (birim başına TL mi, yüzde mi belli değil); masraf dahil için "
+                      "Detay raporunu yükleyin ya da 'Hayır' seçin.")
+
+
+def _sayi(ozet: eo.Ozet, satir_no: int, kod, ham, gorunen: str, bos_hata: bool = True) -> tuple[Decimal | None, bool]:
+    """(değer, hatalı). Çevrilemeyen hücre ve (bos_hata ise) boş hücre sorunlu listelenir; satır yazılmaz."""
+    v, hata = sayi_cevir(ham, gorunen)
+    if hata:
+        ozet.sorun(satir_no, kod, gorunen, ham, hata + "; satır yazılmadı")
+        return None, True
+    if v is None and bos_hata:
+        ozet.sorun(satir_no, kod, gorunen, None, f"{gorunen} boş; satır yazılmadı")
+        return None, True
+    return v, False
+
+
+def _ornek(kodlar, n: int = 5) -> str:
+    k = sorted(kodlar)
+    return ", ".join(k[:n]) + (" …" if len(k) > n else "")
+
+
+def _ad_birim(adlar: dict, kod: str, ad, birim) -> None:
+    a = adlar.setdefault(kod, {})
+    if _metin(ad) and not a.get("ad"):
+        a["ad"] = _metin(ad)
+    if _metin(birim) and not a.get("birim"):
+        a["birim"] = _metin(birim)
+
+
+def _donem_ici(d: m.SmmDonem, t) -> bool:
+    return t.year == d.yil and t.month == d.ay
+
+
+def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple[dict, dict, eo.Ozet, dict]:
+    """Alımlar Detay / Özet -> kod -> {alim_miktar, alim_tutar}. Masraf kuralı doğrulanmadı: dahil / hariç kullanıcı seçer (yalnız Detay)."""
+    from .satis_okuyucu import _canias_tarih
+    detay = r.bicim == "alim_detay"
+    if not detay and masraf_dahil:
+        raise DogrulamaHatasi(MASRAF_OZET_HATASI, {"bicim": r.bicim}, kod="masraf_ozet_raporu")
+    ozet = eo.Ozet()
+    toplam: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: SIFIR))
+    adlar: dict[str, dict] = {}
+    tipler: dict[str, int] = defaultdict(int)
+    pbr: dict[str, int] = defaultdict(int)
+    masraf_top, eksi, donem_disi = SIFIR, 0, 0
+    sut = co.SUTUNLAR[r.bicim]
+    for satir_no, h in r.satirlar:
+        kod = eo.kod_metni(r.hucre(h, "kod"))
+        ozet.okunan += 1
+        if not kod:
+            ozet.atlanan += 1
+            ozet.sorun(satir_no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            continue
+        miktar, h1 = _sayi(ozet, satir_no, kod, r.hucre(h, "miktar"), "Miktar")
+        if detay:
+            tutar, h2 = _sayi(ozet, satir_no, kod, r.hucre(h, "tutar"), sut["tutar"][0])
+            masraf, h3 = _sayi(ozet, satir_no, kod, r.hucre(h, "masraf"), sut["masraf"][0], bos_hata=False)
+            diger, h4 = _sayi(ozet, satir_no, kod, r.hucre(h, "diger"), sut["diger"][0], bos_hata=False)
+            hatali = h1 or h2 or h3 or h4
+        else:
+            fiyat, h2 = _sayi(ozet, satir_no, kod, r.hucre(h, "fiyat_tl"), co.FIYAT_TL + " (TL karşılığı)")
+            hatali = h1 or h2
+        if hatali:
+            ozet.atlanan += 1
+            continue
+        if detay:
+            satir_masraf = (masraf or SIFIR) + (diger or SIFIR)
+            masraf_top += satir_masraf
+            tutar = tutar + (satir_masraf if masraf_dahil else SIFIR)
+            tipler[_metin(r.hucre(h, "tip")) or "(boş)"] += 1
+            t = _canias_tarih(r.hucre(h, "tarih")) if "tarih" in r.sutun else None
+            if t is not None and not _donem_ici(d, t):
+                donem_disi += 1
+        else:
+            tutar = (miktar * fiyat).quantize(_KURUS, rounding=ROUND_HALF_UP)
+            pbr[(_metin(r.hucre(h, "pbr")) or "(boş)").upper()] += 1
+        if miktar < 0:
+            eksi += 1
+        x = toplam[kod]
+        x["alim_miktar"] += miktar
+        x["alim_tutar"] += tutar
+        _ad_birim(adlar, kod, r.hucre(h, "ad"), r.hucre(h, "birim"))
+    u = ozet.uyarilar
+    u.append(f"{r.ad} raporu okundu ('{r.sayfa}' sayfası). Tutarlar TL sütunlarından alındı; kur çevrimi yapılmadı. Tedarikçi bilgisi okunmadı.")
+    if detay:
+        u.append("Alım tutarı = 'Toplam Net(TL)' toplamı (Miktar × birim fiyat değil).")
+        if tipler:
+            dagilim = ", ".join(f"{k} {v}" for k, v in sorted(tipler.items(), key=lambda x: (-x[1], x[0])))
+            u.append(f"Gelen Fatura Tipi (satır sayısı): {dagilim}.")
+            diger_tipler = sorted(k for k in tipler if k != "A1")
+            if diger_tipler:
+                u.append(f"A1 dışındaki fatura tipleri ({', '.join(diger_tipler)}) iade / masraf faturası olabilir — doğrulanmalı. "
+                         "Şimdilik hiçbiri süzülmedi, hepsi alım olarak toplandı.")
+        mt = _tl(masraf_top)
+        if masraf_dahil is None:
+            u.append(f"Masraflar (Toplam Masraf + Diğer Masraflar) toplamı {mt} TL. Yüklemeden önce 'Masraflar alım tutarına dahil edilsin mi?' "
+                     "sorusunu yanıtlayın (muhasebe kuralı doğrulanmadı).")
+        elif masraf_dahil:
+            u.append(f"Masraflar alım tutarına DAHİL edildi: +{mt} TL (Toplam Masraf + Diğer Masraflar; seçiminiz).")
+        else:
+            u.append(f"Masraflar alım tutarına dahil EDİLMEDİ ({mt} TL; seçiminiz).")
+        if donem_disi:
+            u.append(f"{donem_disi} satırın Belge Tarihi {donem_adi(d)} dışında; satırlar yine de toplandı — dönem doğru mu kontrol edin.")
+    else:
+        u.append("Özet raporunda alım tutarı Miktar × 'Satın Alma Fiyatı (TL)' (TL karşılığı sütunu) ile hesaplanır ve kuruşa yuvarlanır; birim fiyat "
+                 "yuvarlanmış olabileceğinden fatura toplamından küçük fark çıkabilir. Kesin tutar için Detay raporunu yükleyin.")
+        u.append("Özet raporundaki 'Toplam Masraf (TL)' sütunu okunmadı (anlamı doğrulanmadı: birim başına TL mi, yüzde mi).")
+        if pbr:
+            u.append(f"Para birimi (P. Br.) dağılımı: {', '.join(f'{k} {v}' for k, v in sorted(pbr.items()))} satır.")
+    if eksi:
+        u.append(f"{eksi} satırda miktar eksi (iade olabilir — doğrulanmalı); toplama dahil edildi.")
+    ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": True, "masraf_dahil_secilebilir": detay,
+          "masraf_tutari": masraf_top if detay else None, "masraf_dahil": masraf_dahil}
+    return {k: dict(v) for k, v in toplam.items()}, adlar, ozet, ek
+
+
+def _canias_stok(r: co.Rapor, kalemler: dict[str, m.SmmKalem]) -> tuple[dict, dict, eo.Ozet, dict]:
+    """Stok Raporu Özet / Detay -> kod -> {sayim_miktar}. Detay'da depo / parti satırları malzeme başına toplanır (depo süzmesi yok)."""
+    detay = r.bicim == "stok_detay"
+    ozet = eo.Ozet()
+    toplam: dict[str, Decimal] = defaultdict(lambda: SIFIR)
+    adlar: dict[str, dict] = {}
+    eksi_satir, toplam_satiri, depolar = 0, 0, set()
+    for satir_no, h in r.satirlar:
+        kod = eo.kod_metni(r.hucre(h, "kod"))
+        if kod and co.toplam_satiri_mi(kod):
+            toplam_satiri += 1
+            continue
+        if not kod:
+            if r.hucre(h, "miktar") in (None, ""):
+                continue   # kodu da miktarı da olmayan satır sayılmaz
+            ozet.okunan += 1
+            ozet.atlanan += 1
+            ozet.sorun(satir_no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            continue
+        ozet.okunan += 1
+        v, hatali = _sayi(ozet, satir_no, kod, r.hucre(h, "miktar"), "Toplam Stok")
+        if hatali:
+            ozet.atlanan += 1
+            continue
+        if v < 0:
+            eksi_satir += 1
+        toplam[kod] += v
+        if detay and _metin(r.hucre(h, "depo")):
+            depolar.add(eo.kod_metni(r.hucre(h, "depo")))
+        _ad_birim(adlar, kod, r.hucre(h, "ad"), r.hucre(h, "birim"))
+    # dönemde kalemi olmayan ve stoku 0 olan kod için kart açılmaz (raporda stoku sıfır çok kod olabilir)
+    sifir_kartsiz = sorted(k for k, v in toplam.items() if v == 0 and k not in kalemler)
+    for k in sifir_kartsiz:
+        toplam.pop(k)
+    u = ozet.uyarilar
+    u.append("Canias kayıt stoku yüklendi; fiziki sayımla aynı olduğu doğrulanmalı.")
+    u.append(f"{r.ad} raporu okundu ('{r.sayfa}' sayfası).")
+    if detay:
+        u.append(f"Tüm depolar toplandı (depo süzmesi yok: {', '.join(sorted(depolar)) or '—'}) — doğrulanmalı.")
+    if toplam_satiri:
+        u.append(f"{toplam_satiri} toplam satırı ('Genel Toplam' vb.) okunmadı.")
+    if eksi_satir:
+        u.append(f"{eksi_satir} satırda Toplam Stok eksi ({'depo bazında eksi stok' if detay else 'eksi stok'}); toplama dahil edildi.")
+    eksi_kod = sorted(k for k, v in toplam.items() if v < 0)
+    if eksi_kod:
+        u.append(f"{len(eksi_kod)} malzemenin toplam stoku eksi çıktı; sayım miktarı eksi yazılır — kontrol edin. Örnek: {_ornek(eksi_kod)}.")
+    if sifir_kartsiz:
+        u.append(f"{len(sifir_kartsiz)} kodun stoku 0 ve dönemde kalemi yok; kart açılmadı.")
+    ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": False, "masraf_dahil_secilebilir": False}
+    return {k: {"sayim_miktar": v} for k, v in toplam.items()}, adlar, ozet, ek
+
+
+def _satis_dosyasi(r: co.Rapor, d: m.SmmDonem, kalemler: dict[str, m.SmmKalem]) -> tuple[dict, dict, eo.Ozet, dict]:
+    """Canias Satış Raporu -> kod -> {satis_miktar}. Okuma satis_okuyucu'nun Canias bloğuyla (aynı sütunlar: Malzeme, Miktar, Başlangıç
+    Tarihi, Satış Belge Tipi; müşteri adı vb. okunmaz).
+
+    Bugünkü kaynak (SMM Excel'i 'HM-YM ALIŞ SATIŞ', T = 'Satış' satırlarının L çıkış miktarı) yalnız hammadde / yarı mamul satışlarını
+    taşır; satış miktarı SMM'de 150 / 151 hareketinden (envanter fiyatıyla) düşülür. Mamul (152) satışı SMM'nin kendisidir (620: üretilen
+    + 152 hareketi); Satış Raporu'ndaki mamul satırları alınsaydı 620'den bir kez daha düşülürdü. Bu yüzden yalnız dönemde kalemi olan ve
+    grubu 150 / 151 olan kodların satırları alınır; diğerleri atlanır ve önizlemede sayısıyla söylenir. Dönem (ay) dışındaki satırlar atlanır."""
+    from .satis_okuyucu import _canias_satirlara
+    from .satis_servisi import BILINEN_BELGE_TIPLERI
+    from .smm_ozet_servisi import grup
+    ozet = eo.Ozet()
+    try:
+        satirlar = _canias_satirlara(r.baslik, iter(r.satirlar))
+    except DogrulamaHatasi as h:
+        if h.kod != "bos_dosya":
+            raise
+        satirlar = []
+    toplam: dict[str, Decimal] = defaultdict(lambda: SIFIR)
+    belge: dict[str, int] = defaultdict(int)
+    donem_disi, alinan_satir = 0, 0
+    mamul, kartsiz, tursuz = set(), set(), set()
+    for x in satirlar:
+        no, kod = x["satir_no"], x["urun_kodu"] or None
+        ozet.okunan += 1
+        if not kod:
+            ozet.atlanan += 1
+            ozet.sorun(no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            continue
+        if x["adet"] is None:
+            ozet.atlanan += 1
+            ozet.sorun(no, kod, "Miktar", None, "Miktar boş ya da sayı değil; satır yazılmadı")
+            continue
+        if x["adet"] < 0:
+            ozet.atlanan += 1
+            ozet.sorun(no, kod, "Miktar", str(x["adet"]), "Miktar eksi (iade olabilir — doğrulanmalı); satır yazılmadı")
+            continue
+        if x["tarih"] is None:
+            ozet.atlanan += 1
+            ozet.sorun(no, kod, "Başlangıç Tarihi", None, "Tarih okunamadı; dönem belirlenemedi, satır yazılmadı")
+            continue
+        if not _donem_ici(d, x["tarih"]):
+            donem_disi += 1
+            continue
+        belge[x.get("belge_tipi") or "(boş)"] += 1
+        k = kalemler.get(kod)
+        g = grup(k.tur, k.mizan_kodu) if k is not None else None
+        if k is None:
+            kartsiz.add(kod)
+        elif g is None:
+            tursuz.add(kod)
+        elif g not in SATIS_GRUPLARI:
+            mamul.add(kod)
+        else:
+            toplam[kod] += x["adet"]
+            alinan_satir += 1
+    u = ozet.uyarilar
+    u.append(f"Canias Satış Raporu okundu ('{r.sayfa}' sayfası). Yalnız dönemde kalemi olan hammadde / yarı mamul (150 / 151) kodların "
+             f"satış miktarı alınır: {len(toplam)} kalem, {alinan_satir} satır.")
+    if donem_disi:
+        u.append(f"{donem_disi} satırın tarihi (Başlangıç Tarihi) {donem_adi(d)} dışında; bu satırlar atlandı.")
+    if mamul:
+        u.append(f"{len(mamul)} kod mamul / ticari mal grubunda; satışları SMM'de 620 hesabıyla (üretim ve sayımdan) bulunduğu için alınmadı. "
+                 f"Örnek: {_ornek(mamul)}.")
+    if kartsiz:
+        u.append(f"{len(kartsiz)} kodun dönemde kalemi yok; alınmadı (gerekiyorsa önce alım / sayımı yükleyip satışı yeniden yükleyin). "
+                 f"Örnek: {_ornek(kartsiz)}.")
+    if tursuz:
+        u.append(f"{len(tursuz)} kalemin türü / mizan kodu boş; grubu belli olmadığı için satışı alınmadı (Stok ve Envanter'de türünü girin). "
+                 f"Örnek: {_ornek(tursuz)}.")
+    diger = {b: n for b, n in belge.items() if b not in BILINEN_BELGE_TIPLERI}
+    if diger:
+        u.append(f"{', '.join(sorted(diger))} belge tipindeki {sum(diger.values())} satırın satış sayılıp sayılmayacağı doğrulanmalı "
+                 "(iade / numune olabilir); şimdilik satış olarak sayıldı.")
+    ek = {"bicim": r.bicim, "bicim_ad": r.ad, "masraf_secimi_gerekli": False, "masraf_dahil_secilebilir": False, "donem_disi": donem_disi}
+    return {k: {"satis_miktar": v} for k, v in toplam.items()}, {}, ozet, ek
+
+
 def _mizan_dosyasi(icerik: bytes, kaynak: str) -> tuple[list[dict], eo.Ozet]:
     """Mizan: [{hesap, ad, bakiye}] (gider: 3 haneli ana hesaplar, ilk geçen; stok: 15 ile başlayanlar)."""
     o, ozet = _oku(icerik, kaynak)
@@ -196,8 +463,7 @@ def _mizan_dosyasi(icerik: bytes, kaynak: str) -> tuple[list[dict], eo.Ozet]:
     return out, ozet
 
 
-def _mevcut_kalem_degerleri(kalemler: dict[str, m.SmmKalem], kaynak: str) -> dict[str, dict[str, Decimal]]:
-    alanlar = KAYNAKLAR[kaynak]["alanlar"]
+def _mevcut_kalem_degerleri(kalemler: dict[str, m.SmmKalem], alanlar: tuple[str, ...]) -> dict[str, dict[str, Decimal]]:
     return {kod: {a: getattr(x, a) or SIFIR for a in alanlar} for kod, x in kalemler.items() if any(getattr(x, a) for a in alanlar)}
 
 
@@ -218,7 +484,40 @@ def _karsilastir(ozet: eo.Ozet, mevcut: dict[str, dict], yeni: dict[str, dict]) 
     ozet.silinecek = len(set(mevcut) - set(yeni))
 
 
-def _hazirla(s: Session, d: m.SmmDonem, kaynak: str, icerik: bytes) -> dict:
+_SABLON_EK = {"bicim": "sablon", "bicim_ad": None, "masraf_secimi_gerekli": False, "masraf_dahil_secilebilir": False}
+
+
+def _kalem_kaynagi_oku(icerik: bytes, kaynak: str, d: m.SmmDonem, kalemler: dict[str, m.SmmKalem], masraf_dahil: bool | None):
+    """(toplam, adlar, özet, ek). Önce Canias raporu tanınır (alım: Alımlar Özet / Detay; satış: Satış Raporu; sayım: Stok Raporu Özet /
+    Detay); tanınmazsa bugünkü şablon / SMM Excel düzeni okunur. Başka kaynağın Canias raporu 422 `yanlis_kaynak`."""
+    wb = eo.calisma_kitabi(icerik, MAKS_BAYT)
+    try:
+        r = co.tani(wb)
+        if r is not None and r.kaynak != kaynak:
+            raise co.yanlis_kaynak(r, kaynak, KAYNAKLAR[kaynak]["ad"])
+        if r is not None:
+            co.oku(wb, r)
+            if r.kaynak == "alim":
+                return _canias_alim(r, d, masraf_dahil)
+            if r.kaynak == "sayim":
+                return _canias_stok(r, kalemler)
+            return _satis_dosyasi(r, d, kalemler)
+        if kaynak == "satis":
+            raise DogrulamaHatasi("Bu dosya Canias Satış Raporu olarak tanınmadı: başlıkta Malzeme, Satış Fiyatı, P. Br. ve Başlangıç Tarihi "
+                                  "sütunları bekleniyor. Canias'tan 'Satış Raporu'nu olduğu gibi yükleyin (eski birleşik alım-satış dosyası "
+                                  "Alımlar satırından yüklenir).", {"sayfalar": list(wb.sheetnames)}, kod="bicim_taninmadi")
+        toplam, adlar, ozet = _kalem_dosyasi(icerik, kaynak, wb)
+        ek = dict(_SABLON_EK)
+        if kaynak == "alim":
+            ek.update(bicim="birlesik", bicim_ad="Alım-satış şablonu / SMM Excel düzeni")
+            ozet.uyarilar.append("Eski birleşik alım-satış dosyası (HM-YM ALIŞ SATIŞ düzeni): alımlar ve 'Satış' satırlarının miktarı (Satışlar "
+                                 "kaynağı) birlikte yazılır.")
+        return toplam, adlar, ozet, ek
+    finally:
+        wb.close()
+
+
+def _hazirla(s: Session, d: m.SmmDonem, kaynak: str, icerik: bytes, masraf_dahil: bool | None = None) -> dict:
     """Dosyayı okur, mevcut veriyle karşılaştırır. Yazmaz. Dönüş: özet + yazmak için gereken ara veriler."""
     if kaynak in MIZANLAR:
         satirlar, ozet = _mizan_dosyasi(icerik, kaynak)
@@ -229,10 +528,12 @@ def _hazirla(s: Session, d: m.SmmDonem, kaynak: str, icerik: bytes) -> dict:
         elle = elle_sayisi(d, kaynak)
         if elle:
             ozet.uyarilar.append(f"{elle} elle girilmiş / düzeltilmiş mizan satırı var; yükleme bunları siler (eski değerler günlükte kalır).")
-        return {"ozet": ozet, "mizan": satirlar, "mevcut_sayi": len(mevcut), "yeni_sayi": len(satirlar), "elle": elle}
-    toplam, adlar, ozet = _kalem_dosyasi(icerik, kaynak)
+        return {"ozet": ozet, "mizan": satirlar, "mevcut_sayi": len(mevcut), "yeni_sayi": len(satirlar), "elle": elle, "ek": dict(_SABLON_EK)}
     kalemler = _kalemler(s, d)
-    mevcut = _mevcut_kalem_degerleri(kalemler, kaynak)
+    toplam, adlar, ozet, ek = _kalem_kaynagi_oku(icerik, kaynak, d, kalemler, masraf_dahil)
+    birlesik = ek["bicim"] == "birlesik"
+    alanlar = BIRLESIK_ALANLAR if birlesik else KAYNAKLAR[kaynak]["alanlar"]
+    mevcut = _mevcut_kalem_degerleri(kalemler, alanlar)
     _karsilastir(ozet, mevcut, toplam)
     yeni_kalem = sorted(set(toplam) - set(kalemler))
     if yeni_kalem:
@@ -245,51 +546,74 @@ def _hazirla(s: Session, d: m.SmmDonem, kaynak: str, icerik: bytes) -> dict:
         ad = KAYNAKLAR[kaynak]["ad"].lower()
         ozet.uyarilar.append(f"{ozet.silinecek} kalemin {ad} değeri dosyada yok; yüklenirse sıfırlanır.")
     return {"ozet": ozet, "toplam": toplam, "adlar": adlar, "kalemler": kalemler, "mevcut_sayi": len(mevcut), "yeni_sayi": len(toplam),
-            "yeni_kalem": len(yeni_kalem)}
+            "yeni_kalem": len(yeni_kalem), "ek": ek, "alanlar": alanlar, "anahtarlar": ("alim", "satis") if birlesik else (kaynak,)}
 
 
-def kaynak_onizle(s: Session, donem_id: int, kaynak: str, icerik: bytes) -> dict:
-    """Yüklemeden önce: kaç kalem yeni / değişen / aynı / sıfırlanacak, sorunlu satırlar ve uyarılar. Hiçbir şey yazılmaz."""
+def _ek_cikis(ek: dict) -> dict:
+    return {"bicim": ek.get("bicim"), "bicim_ad": ek.get("bicim_ad"), "masraf_secimi_gerekli": bool(ek.get("masraf_secimi_gerekli")),
+            "masraf_dahil_secilebilir": bool(ek.get("masraf_dahil_secilebilir")), "masraf_tutari": ek.get("masraf_tutari"),
+            "masraf_dahil": ek.get("masraf_dahil")}
+
+
+def kaynak_onizle(s: Session, donem_id: int, kaynak: str, icerik: bytes, masraf_dahil: bool | None = None) -> dict:
+    """Yüklemeden önce: kaç kalem yeni / değişen / aynı / sıfırlanacak, sorunlu satırlar ve uyarılar. Hiçbir şey yazılmaz.
+    Canias Alımlar raporunda `masraf_dahil` verilmeyebilir (yanıtta `masraf_secimi_gerekli`); Özet raporunda `true` 422."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
-    h = _hazirla(s, d, kaynak, icerik)
+    h = _hazirla(s, d, kaynak, icerik, masraf_dahil)
     if not h["yeni_sayi"]:
         h["ozet"].uyarilar.insert(0, "Dosyada okunabilen satır yok; bu dosya yüklenemez (mevcut veri değişmez).")
     elif h["mevcut_sayi"] and h["yeni_sayi"] < h["mevcut_sayi"] / 2:
         h["ozet"].uyarilar.insert(0, f"Dosyada {h['yeni_sayi']} kayıt var, mevcut veride {h['mevcut_sayi']}; yüklemek için ayrıca onay istenecek.")
     return decimal_str({**h["ozet"].sozluk(), "kaynak": kaynak, "ad": k["ad"], "donem": donem_cikis(d), "mevcut": h["mevcut_sayi"],
-                        "dosyadaki": h["yeni_sayi"], "elle_silinecek": h.get("elle", 0), "yeni_kalem": h.get("yeni_kalem", 0)})
+                        "dosyadaki": h["yeni_sayi"], "elle_silinecek": h.get("elle", 0), "yeni_kalem": h.get("yeni_kalem", 0),
+                        **_ek_cikis(h["ek"])})
 
 
 def _yedek_alan(kaynak: str) -> str:
     return f"smm_mizan:{'gider' if kaynak == 'gider_mizan' else 'stok'}" if kaynak in MIZANLAR else f"smm_kaynak:{kaynak}"
 
 
-def _yedek_verisi(d: m.SmmDonem, kaynak: str, kalemler: dict[str, m.SmmKalem] | None) -> dict:
-    vk = (d.veri_kaynaklari or {}).get(kaynak)
+def _yedek_verisi(d: m.SmmDonem, kaynak: str, kalemler: dict[str, m.SmmKalem] | None, alanlar: tuple[str, ...] | None = None,
+                  anahtarlar: tuple[str, ...] = (), ek: dict | None = None) -> dict:
+    vks = d.veri_kaynaklari or {}
+    vk = vks.get(kaynak)
     if kaynak in MIZANLAR:
         ozet = d.excel_ozet or {}
         parca = {a: ozet[a] for a in ("gider_mizan", "gider_mizan_ad", "stok_mizan") if a in ozet}
         return {"tur": "mizan", "kaynak": kaynak, "excel_ozet": parca, "mizan_elle": ozet.get("mizan_elle"), "gider_mizan": d.gider_mizan,
-                "veri_kaynagi": vk, "veri_kaynagi_var": kaynak in (d.veri_kaynaklari or {})}
-    alanlar = KAYNAKLAR[kaynak]["alanlar"]
-    return {"tur": "kalem", "kaynak": kaynak, "veri_kaynagi": vk, "veri_kaynagi_var": kaynak in (d.veri_kaynaklari or {}),
+                "veri_kaynagi": vk, "veri_kaynagi_var": kaynak in vks}
+    alanlar = alanlar or KAYNAKLAR[kaynak]["alanlar"]
+    ek = ek or {}
+    return {"tur": "kalem", "kaynak": kaynak, "veri_kaynagi": vk, "veri_kaynagi_var": kaynak in vks, "alanlar": list(alanlar),
+            "veri_kaynaklari_ek": {a: {"var": a in vks, "deger": vks.get(a)} for a in anahtarlar if a != kaynak},
+            "bicim": ek.get("bicim"), "masraf_dahil": ek.get("masraf_dahil"),
             "kalemler": {kod: {**{a: (None if getattr(x, a) is None else str(getattr(x, a))) for a in alanlar}, "ad": x.ad, "birim": x.birim}
                          for kod, x in (kalemler or {}).items()}}
 
 
-def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False) -> dict:
-    """Kaynağı yazar. Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez); mevcut verinin yarısından azı gelirse onaysız 409."""
+def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False,
+                 masraf_dahil: bool | None = None) -> dict:
+    """Kaynağı yazar. Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez); mevcut verinin yarısından azı gelirse onaysız 409.
+    Canias Alımlar raporunda `masraf_dahil` zorunlu (yoksa 422 `masraf_secimi_gerekli`; Özet raporunda true 422 `masraf_ozet_raporu`)."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
-    h = _hazirla(s, d, kaynak, icerik)
+    h = _hazirla(s, d, kaynak, icerik, masraf_dahil)
     ozet: eo.Ozet = h["ozet"]
+    ek = h["ek"]
+    if ek.get("masraf_secimi_gerekli") and masraf_dahil is None:
+        raise DogrulamaHatasi("Masraflar alım tutarına dahil edilsin mi? Yüklemeden önce 'Evet' ya da 'Hayır' seçin (muhasebe kuralı doğrulanmadı; "
+                              "varsayılan yok).", {"bicim": ek.get("bicim")}, kod="masraf_secimi_gerekli")
     ne = "hesap" if kaynak in MIZANLAR else "kalem"
     satir_kaybi_denetle(h["mevcut_sayi"], h["yeni_sayi"], onay, ne)
-    yy.yedek_kaydet(s, _yedek_alan(kaynak), str(d.id), _yedek_verisi(d, kaynak, h.get("kalemler")),
-                    ozet=f"{k['ad']}: {h['yeni_sayi']} {ne}" + (f", {len(ozet.sorunlu)} sorunlu satır" if ozet.sorunlu else ""),
+    alanlar = h.get("alanlar") or k["alanlar"]
+    anahtarlar = h.get("anahtarlar") or (kaynak,)
+    secim = "" if ek.get("masraf_dahil") is None else (", masraf dahil" if ek["masraf_dahil"] else ", masraf hariç")
+    yy.yedek_kaydet(s, _yedek_alan(kaynak), str(d.id), _yedek_verisi(d, kaynak, h.get("kalemler"), alanlar, anahtarlar, ek),
+                    ozet=f"{k['ad']}: {h['yeni_sayi']} {ne}" + (f", {len(ozet.sorunlu)} sorunlu satır" if ozet.sorunlu else "")
+                    + (f" ({ek['bicim_ad']}{secim})" if ek.get("bicim_ad") else ""),
                     kaynak_dosya=dosya_adi, kullanici=kullanici)
     okunan = h["yeni_sayi"]
     elle_silinen = h.get("elle", 0)
@@ -309,9 +633,9 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
     else:
         kalemler = h["kalemler"]
         for x in kalemler.values():
-            for a in k["alanlar"]:
+            for a in alanlar:
                 setattr(x, a, SIFIR)
-        for kod, alanlar in h["toplam"].items():
+        for kod, degerler in h["toplam"].items():
             x = kalemler.get(kod)
             if x is None:
                 x = m.SmmKalem(donem_id=d.id, kod=kod, envanterde=False, olusturan=kullanici, **{a: SIFIR for a in (
@@ -321,16 +645,23 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
             for a, v in (h["adlar"].get(kod) or {}).items():
                 if v and not getattr(x, a, None):
                     setattr(x, a, v)
-            for a, v in alanlar.items():
+            for a, v in degerler.items():
                 setattr(x, a, v)
-    _kaydet_kaynak(d, kaynak, dosya_adi, okunan, kullanici)
+        for a in anahtarlar:
+            if a != kaynak:   # birleşik dosya satışı da yazdı: satış kaynağının ayrı yüklemesi artık geri alınamaz (üzerine yazıldı)
+                yedekleri_kapat(s, [_yedek_alan(a)], str(d.id))
+    _kaydet_kaynak(d, kaynak, dosya_adi, okunan, kullanici, ek, anahtarlar)
     s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=d.id, islem="veri_yukle", eski=None, kullanici=kullanici,
                             yeni={"donem": donem_adi(d), "kaynak": k["ad"], "dosya": dosya_adi, "satir": okunan,
+                                  **({"bicim": ek["bicim_ad"]} if ek.get("bicim_ad") else {}),
+                                  **({"masraf_dahil": ek["masraf_dahil"]} if ek.get("masraf_dahil") is not None else {}),
+                                  **({"donem_disi_atlanan": ek["donem_disi"]} if ek.get("donem_disi") else {}),
+                                  **({"birlikte_yazilan": [KAYNAKLAR[a]["ad"] for a in anahtarlar if a != kaynak]} if len(anahtarlar) > 1 else {}),
                                   **({"elle_silinen": elle_silinen} if elle_silinen else {}),
                                   **({"sorunlu": len(ozet.sorunlu)} if ozet.sorunlu else {}),
                                   **({"onayli_kayip": h["mevcut_sayi"] - h["yeni_sayi"]} if onay and h["yeni_sayi"] < h["mevcut_sayi"] else {})}))
     s.flush()
-    return {**veri_durumu(s, donem_id), "yukleme": decimal_str({**ozet.sozluk(), "kaynak": kaynak, "ad": k["ad"]})}
+    return {**veri_durumu(s, donem_id), "yukleme": decimal_str({**ozet.sozluk(), "kaynak": kaynak, "ad": k["ad"], **_ek_cikis(ek)})}
 
 
 # ---------------------------------------------------------------- son yüklemeyi geri al
@@ -341,12 +672,14 @@ def son_yukleme(s: Session, donem_id: int, kaynak: str) -> dict:
 
 
 def son_yuklemeyi_geri_al(s: Session, donem_id: int, kaynak: str, kullanici: str = "sistem") -> dict:
-    """Kaynağın son yüklemesinden önceki hâlini birebir geri yazar. Kapanmış dönemde 409; geri alınacak yükleme yoksa 404."""
+    """Kaynağın son yüklemesinden önceki hâlini birebir geri yazar. Kapanmış dönemde 409; geri alınacak yükleme yoksa 404.
+    Eski birleşik alım-satış yüklemesi geri alınırken satış miktarı, o arada Satışlar ayrıca yüklendiyse geri yazılmaz (yeni yükleme korunur)."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
     kilit_denetle(d)
     y = yy.son_yedek_zorunlu(s, _yedek_alan(kaynak), str(d.id))
     v = y.veri
+    vk = dict(d.veri_kaynaklari or {})
     if v["tur"] == "mizan":
         ozet_d = dict(d.excel_ozet or {})
         for a in ("gider_mizan", "gider_mizan_ad", "stok_mizan"):
@@ -359,7 +692,13 @@ def son_yuklemeyi_geri_al(s: Session, donem_id: int, kaynak: str, kullanici: str
         d.excel_ozet = ozet_d
         d.gider_mizan = v.get("gider_mizan")
     else:
-        alanlar = k["alanlar"]
+        # eski yedeklerde (bu değişiklikten önce) 'alanlar' yok: alım kaynağı o zaman alım + satışı birlikte yazıyordu
+        alanlar = tuple(v.get("alanlar") or (BIRLESIK_ALANLAR if kaynak == "alim" else k["alanlar"]))
+        ek_vk = dict(v.get("veri_kaynaklari_ek") or {})
+        satis = vk.get("satis") or {}
+        if kaynak != "satis" and "satis_miktar" in alanlar and satis and not satis.get("birlesik") and not satis.get("excel"):
+            alanlar = tuple(a for a in alanlar if a != "satis_miktar")   # satış sonradan ayrıca yüklendi: ona dokunma
+            ek_vk.pop("satis", None)
         eski = v["kalemler"]
         kalemler = _kalemler(s, d)
         silinen = []
@@ -376,7 +715,11 @@ def son_yuklemeyi_geri_al(s: Session, donem_id: int, kaynak: str, kullanici: str
             for a in alanlar:
                 setattr(x, a, None if e.get(a) is None else Decimal(e[a]))
             x.ad, x.birim = e.get("ad"), e.get("birim")
-    vk = dict(d.veri_kaynaklari or {})
+        for a, w in ek_vk.items():
+            if w.get("var"):
+                vk[a] = w.get("deger")
+            else:
+                vk.pop(a, None)
     if v.get("veri_kaynagi_var"):
         vk[kaynak] = v.get("veri_kaynagi")
     else:

@@ -237,7 +237,8 @@ from ..servisler.kimlik_servisi import YONETICI_ROL  # noqa: E402
 from .bagimliliklar import GirisKullanicisiDep  # noqa: E402
 from .semalar import (SmmAyarGiris, SmmDevirDurumu, SmmDevirYenileCikis, SmmDevirYenileGiris, SmmKilitCikis, SmmKilitGiris,  # noqa: E402
                       SmmVeriDurumu)
-from .semalar import SmmKaynakOnizleme  # noqa: E402
+from .semalar import SmmKaynakOnizleme  # noqa: E402,F401
+from .semalar import SmmKaynakOnizlemeCanias, SmmVeriYuklemeCikis  # noqa: E402
 
 
 @router.get("/smm/donemler/{donem_id}/veri", response_model=SmmVeriDurumu, responses=HATA_404_422)
@@ -246,20 +247,42 @@ def veri_durumu(s: OturumDep, donem_id: int):
     return sv.veri_durumu(s, donem_id)
 
 
-@router.post("/smm/donemler/{donem_id}/veri/{kaynak}/onizle", response_model=SmmKaynakOnizleme, responses=HATA_404_409_422)
-def veri_onizle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = File(...)):
-    """Yüklemeden önce: yeni / değişen / aynı / sıfırlanacak kalem, sorunlu satırlar (yazılmayacak), uyarılar. Hiçbir şey yazılmaz."""
-    return sv.kaynak_onizle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1))
+def _masraf(v: str | None) -> bool | None:
+    """Form alanı 'masraf_dahil': true / false (boş ya da gönderilmemiş: seçilmedi). Varsayılan YOK: seçilmemiş bool False sayılmaz."""
+    if v is None or not v.strip():
+        return None
+    x = v.strip().lower()
+    if x in ("true", "1", "evet"):
+        return True
+    if x in ("false", "0", "hayir", "hayır"):
+        return False
+    from ..servisler.hatalar import DogrulamaHatasi
+    raise DogrulamaHatasi("masraf_dahil 'true' ya da 'false' olmalı.", {"masraf_dahil": v[:20]})
 
 
-@router.post("/smm/donemler/{donem_id}/veri/{kaynak}", response_model=SmmVeriDurumu, responses=HATA_404_409_422)
+@router.post("/smm/donemler/{donem_id}/veri/{kaynak}/onizle", response_model=SmmKaynakOnizlemeCanias, responses=HATA_404_409_422)
+def veri_onizle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = File(...), masraf_dahil: str | None = Form(None)):
+    """Yüklemeden önce: yeni / değişen / aynı / sıfırlanacak kalem, sorunlu satırlar (yazılmayacak), uyarılar. Hiçbir şey yazılmaz.
+
+    Canias raporu olduğu gibi tanınır (`bicim`): alım kaynağında Alımlar Detay / Özet, satış kaynağında Satış Raporu, sayım kaynağında
+    Stok Raporu Detay / Özet. Alımlar raporunda `masraf_secimi_gerekli` true döner; `masraf_dahil` burada isteğe bağlıdır (yükleme zorunlu)."""
+    return sv.kaynak_onizle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1), _masraf(masraf_dahil))
+
+
+@router.post("/smm/donemler/{donem_id}/veri/{kaynak}", response_model=SmmVeriYuklemeCikis, responses=HATA_404_409_422)
 def veri_yukle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = File(...), onay: bool = Form(False),
-               k: str = Depends(kullanici_ver)):
-    """Tek bir veri kaynağını (alim, iade, uretim, sayim, sahit, gider_mizan, stok_mizan) dosyadan yükler; o kaynağın eski verisi yerine geçer.
+               masraf_dahil: str | None = Form(None), k: str = Depends(kullanici_ver)):
+    """Tek bir veri kaynağını (alim, satis, iade, uretim, sayim, sahit, gider_mizan, stok_mizan) dosyadan yükler; o kaynağın eski verisi
+    yerine geçer. Alım ve satış ayrı kaynaktır: biri yüklenince diğerinin verisi değişmez (eski birleşik alım-satış dosyası alım
+    kaynağına yüklenince ikisini birden yazar).
+
+    Canias Alımlar raporunda `masraf_dahil` (true / false) ZORUNLU: verilmezse 422 `masraf_secimi_gerekli`; Özet raporunda true ise 422
+    `masraf_ozet_raporu` (masraf sütununun anlamı doğrulanmadı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
 
     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`."""
-    return sv.kaynak_yukle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1), dosya.filename or "", k, onay=onay)
+    return sv.kaynak_yukle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1), dosya.filename or "", k, onay=onay,
+                           masraf_dahil=_masraf(masraf_dahil))
 
 
 @router.get("/smm/donemler/{donem_id}/veri/{kaynak}/son-yukleme", response_model=SonYuklemeYaniti, responses=HATA_404_422)

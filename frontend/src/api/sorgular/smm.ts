@@ -371,12 +371,17 @@ export function useSmmVeriDurumu(donemId: number | null) {
 export function useSmmVeriYukle(donemId: number | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ kaynak, dosya, onay }: { kaynak: string; dosya: File; onay?: boolean }) =>
+    mutationFn: ({ kaynak, dosya, onay, masrafDahil }: { kaynak: string; dosya: File; onay?: boolean; masrafDahil?: boolean | null }) =>
       cagir(
         api.POST("/api/v1/smm/donemler/{donem_id}/veri/{kaynak}", {
           params: { path: { donem_id: donemId as number, kaynak } },
           body: {} as never,
-          bodySerializer: () => formVerisi({ dosya, ...(onay ? { onay: "true" } : {}) }),
+          bodySerializer: () =>
+            formVerisi({
+              dosya,
+              ...(onay ? { onay: "true" } : {}),
+              ...(masrafDahil == null ? {} : { masraf_dahil: masrafDahil ? "true" : "false" }),
+            }),
         }),
       ),
     onSuccess: () => yuklemeSonrasi(qc),

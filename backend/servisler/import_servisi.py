@@ -524,26 +524,45 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     F ilk bütçe, I revize: karşılaştırma geçerli olacak fiyatla (varsa I) yapılır; `revize` listesi bilgi amaçlıdır.
     Elle girilmiş (kaynak 'elle') geçerli fiyat varsayılan olarak korunur (`elle` listesi); `elle_ustune_yaz=True` ile yazılır.
     Başlıklar adla bulunur (esnek); fiyatı sayı olmayan satır `sorunlu`/`hatali` olur ve yazılmaz."""
+    from . import canias_rapor_okuyucu as cr
     from .excel_ortak import sablon_denetle
     from .yukleme_guvenligi import ozet, sayfa_sec
     tarih = gecerlilik_basi or date.today()
     wb = kitap_ac(dosya_yolu, data_only=True)
     sablon_denetle(wb, FIYAT_LISTESI_KIMLIKLERI)
-    ws = sayfa_sec(wb, "S.ALMA BF", ("SALMA BF", "Fiyat Listesi", "Malzeme Fiyat Listesi"), ilk_sayfaya_dus=True, kanonik_ad=False)
-    okunan = salma_oku(ws, tam=False, ne="fiyat listesi")
+    rapor = cr.rapor_bul(wb)
+    if rapor is not None and rapor.tur != "alimlar_detay":
+        raise DogrulamaHatasi("Bu dosya Canias stok raporu; fiyat listesi için Canias 'Alımlar Detay' raporunu yükleyin.", kod="yanlis_rapor")
+    out = {"yeni": [], "degisen": [], "ayni": 0, "hatali": [], "revize": [], "elle": [], "buyuk_degisim": [], "_yazilacak": {}}
+    uyarilar = []
+    canias = None
+    if rapor is not None:
+        # Canias "Alımlar Detay": malzeme başına son alış fiyatı, malzemenin kendi para biriminde (kural: canias_rapor_okuyucu).
+        okunan = cr.alimlar_oku(rapor)
+        son = {kod: {"fiyat": x["fiyat"], "revize": None, "para": x["para"], "satir": x["satir"],
+                     "neden_ek": f"Canias Alımlar Detay, son alış {x['belge_tarihi'].strftime('%d.%m.%Y')}"}
+               for kod, x in okunan["fiyatlar"].items()}
+        uyarilar += okunan["notlar"] + okunan["uyarilar"]
+        canias = {"rapor": "Alımlar Detay", "notlar": okunan["notlar"], "fatura_tipleri": okunan["tipler"],
+                  "sifir_fiyat_atlanan": okunan["sifir_fiyat"], "sifir_miktar_atlanan": okunan["sifir_miktar"],
+                  "fiyatlar": [{"kod": kod, "fiyat": x["fiyat"], "para": x["para"], "belge_tarihi": x["belge_tarihi"].isoformat(),
+                                "satir_sayisi": x["satir_sayisi"], "yontem": x["yontem"]} for kod, x in sorted(okunan["fiyatlar"].items())]}
+    else:
+        ws = sayfa_sec(wb, "S.ALMA BF", ("SALMA BF", "Fiyat Listesi", "Malzeme Fiyat Listesi"), ilk_sayfaya_dus=True, kanonik_ad=False)
+        okunan = salma_oku(ws, tam=False, ne="fiyat listesi")
+        gorulen: dict[str, int] = {}
+        for x in okunan["satirlar"]:
+            kod = x["kod"]
+            if kod in gorulen:
+                uyarilar.append(f"{kod} dosyada birden çok satırda (satır {gorulen[kod]} ve {x['satir']}); son satır geçerli.")
+            gorulen[kod] = x["satir"]
+        # para None: kartın para birimi (eski davranış)
+        son = {x["kod"]: {**x, "para": None, "neden_ek": None} for x in okunan["satirlar"]}
+    out["hatali"] = list(dict.fromkeys(x["kod"] for x in okunan["sorunlu"]))
     mevcut = fiyat_servisi.gecerli_fiyatlar(s, senaryo_id, tarih)
     kayitlar = fiyat_servisi.gecerli_kayitlar_kodla(s, senaryo_id, tarih)
     esikler = fiyat_esikleri(s, senaryo_id, tarih)
-    out = {"yeni": [], "degisen": [], "ayni": 0, "hatali": [], "revize": [], "elle": [], "buyuk_degisim": [], "_yazilacak": {}}
-    out["hatali"] = list(dict.fromkeys(x["kod"] for x in okunan["sorunlu"]))
-    uyarilar = []
-    gorulen: dict[str, int] = {}
-    for x in okunan["satirlar"]:
-        kod, f, r = x["kod"], x["fiyat"], x["revize"]
-        if kod in gorulen:
-            uyarilar.append(f"{kod} dosyada birden çok satırda (satır {gorulen[kod]} ve {x['satir']}); son satır geçerli.")
-        gorulen[kod] = x["satir"]
-    son = {x["kod"]: x for x in okunan["satirlar"]}
+    pb = lambda p: (p or "TL").upper()
     atlanan = 0
     for kod, x in son.items():
         f, r = x["fiyat"], x["revize"]
@@ -555,21 +574,31 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
             out["revize"].append({"kod": kod, "ilk": str(f) if f is not None else None, "revize": str(r)})
         if kod not in mevcut:
             out["yeni"].append({"kod": kod, "yeni": str(etkin)})
-        elif mevcut[kod].fiyat != etkin:
+            continue
+        eski_para = pb(mevcut[kod].para_birimi)
+        para_degisiyor = x["para"] is not None and pb(x["para"]) != eski_para
+        if mevcut[kod].fiyat != etkin or para_degisiyor:
             eski_k = kayitlar.get(kod)
             d = {"kod": kod, "eski": str(mevcut[kod].fiyat), "yeni": str(etkin)}
-            oran = buyuk_degisim(mevcut[kod].fiyat, etkin, mevcut[kod].para_birimi, esikler)
-            if oran is not None:
-                out["buyuk_degisim"].append({**d, "para": mevcut[kod].para_birimi, "oran": str(oran)})
+            if para_degisiyor:   # oran farklı para birimleri arasında anlamsız: uyarı ayrı
+                uyarilar.append(f"{kod}: para birimi değişiyor ({eski_para} {mevcut[kod].fiyat} → {pb(x['para'])} {etkin}).")
+            else:
+                oran = buyuk_degisim(mevcut[kod].fiyat, etkin, mevcut[kod].para_birimi, esikler)
+                if oran is not None:
+                    out["buyuk_degisim"].append({**d, "para": mevcut[kod].para_birimi, "oran": str(oran)})
             if eski_k is not None and eski_k.kaynak == "elle":
                 out["elle"].append({**d, "olusturan": eski_k.olusturan})
                 if not elle_ustune_yaz:
                     continue
             out["degisen"].append(d)
-            out["_yazilacak"][kod] = (f, r)
+            out["_yazilacak"][kod] = (f, r, x["para"], x["neden_ek"])
         else:
             out["ayni"] += 1
-    if out["yeni"]:
+    if canias is not None:
+        out["canias"] = canias
+    if out["yeni"] and canias is not None:
+        uyarilar.append(f"{len(out['yeni'])} kodun sistemde malzeme kartı yok; atlandı (kart açmak için Veri Aktar › Satın alma fiyat listesi).")
+    elif out["yeni"]:
         uyarilar.append(f"{len(out['yeni'])} kodun sistemde fiyatı yok; bu ekrandan yazılmaz (Veri Aktar › Satın alma fiyat listesi ile açın).")
     if out["elle"]:
         uyarilar.append(f"Elle girilmiş {len(out['elle'])} fiyat " + ("üzerine yazılacak." if elle_ustune_yaz else "korunacak (üzerine yazılmaz)."))
@@ -597,8 +626,10 @@ def fiyat_listesi_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     y = yedekle(s, "fiyat_listesi", senaryo_id, {"fiyat_idleri": []}, f"{len(on['degisen'])} fiyat", kaynak_dosya, kullanici) if on["degisen"] else None
     once = s.scalar(select(func.max(m.MalzemeFiyati.id))) or 0
     for d in on["degisen"]:
-        ilk, revize = on["_yazilacak"][d["kod"]]
-        revize_ile_fiyat_ekle(s, senaryo_id, d["kod"], ilk, revize, gecerlilik_basi, neden, kullanici); kodlar.append(d["kod"])
+        ilk, revize, para, neden_ek = on["_yazilacak"][d["kod"]]
+        satir_nedeni = f"{neden} · {neden_ek}"[:300] if neden_ek else neden
+        revize_ile_fiyat_ekle(s, senaryo_id, d["kod"], ilk, revize, gecerlilik_basi, satir_nedeni, kullanici, para_birimi=para)
+        kodlar.append(d["kod"])
     if y is not None:
         yedek_guncelle(y, fiyat_idleri=list(s.scalars(select(m.MalzemeFiyati.id).where(m.MalzemeFiyati.id > once,
                                                                                        m.MalzemeFiyati.senaryo_id == senaryo_id))))

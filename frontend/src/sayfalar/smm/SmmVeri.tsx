@@ -23,6 +23,15 @@ import { KAYNAK_SABLONU, SmmOnizlemeKutusu, SmmYuklemeYardimi } from "./SmmYukle
 type Kaynak = SmmVeriDurumu["kaynaklar"][number];
 const kutu = (x: string) => D(x).toFixed().replace(".", ",");
 
+/** Kaynak satırında öne çıkan yükleme yolu: Serkan Bey'in Canias'tan aldığı rapor, olduğu gibi. Eski şablonlar yedek yoldur. */
+export const CANIAS_ACIKLAMASI: Record<string, string> = {
+  alim: "Canias'tan 'Alımlar Detay' ya da 'Alımlar Özet' raporunu olduğu gibi yükleyin. Yedek: alım-satış şablonu (10) ya da SMM Excel'inin HM-YM ALIŞ SATIŞ sayfası (satışı da yazar).",
+  satis:
+    "Canias'tan 'Satış Raporu'nu olduğu gibi yükleyin. Yalnız dönemde kalemi olan hammadde / yarı mamul (150 / 151) satış miktarları alınır; mamul satışı SMM'de 620 ile bulunur.",
+  sayim:
+    "Canias'tan 'Stok Raporu Detay' ya da 'Stok Raporu Özet' raporunu olduğu gibi yükleyin (kayıt stoku; fiziki sayımla aynı olduğu doğrulanmalı). Yedek: sayım şablonu (13).",
+};
+
 /** Bir veri kaynağı satırı: durum, son yükleme, dosya seçimi → önizleme → uygula; son yüklemeyi geri al. */
 function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kilitli: boolean }) {
   const yukle = useSmmVeriYukle(donemId);
@@ -33,6 +42,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const [mizanAcik, setMizanAcik] = useState(false);
   const [yuklemeOnayi, setYuklemeOnayi] = useState(false);
   const [sonuc, setSonuc] = useState<YuklemeOzetiT | null>(null);
+  const [masraf, setMasraf] = useState<boolean | null>(null);
   const { kilitli: yazmaKilitli, neden: kilitNedeni } = useSmmYazmaKilidi(kilitli);
   const son = k.son;
   const mizanTur = k.kaynak === "gider_mizan" ? "gider" : k.kaynak === "stok_mizan" ? "stok" : null;
@@ -41,11 +51,12 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const gonder = (onay = false) =>
     dosya &&
     yukle.mutate(
-      { kaynak: k.kaynak, dosya, onay },
+      { kaynak: k.kaynak, dosya, onay, masrafDahil: on?.masraf_secimi_gerekli ? masraf : null },
       {
         onSuccess: (v) => {
           setSonuc(v.yukleme ?? null);
           setDosya(null);
+          setMasraf(null);
           setAnahtar((x) => x + 1);
           setYuklemeOnayi(false);
           onizle.reset();
@@ -75,6 +86,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
           {son?.zaman && ` · ${new Date(son.zaman).toLocaleString("tr-TR")}`}
           {elle > 0 && ` · ${elle} elle satır`}
         </span>
+        {CANIAS_ACIKLAMASI[k.kaynak] && !kilitli && <span className="mt-0.5 text-xs">{CANIAS_ACIKLAMASI[k.kaynak]}</span>}
       </span>
       {mizanTur && (
         <Button type="button" size="sm" variant="ghost" aria-expanded={mizanAcik} onClick={() => setMizanAcik((x) => !x)}>
@@ -93,6 +105,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
             title={kilitNedeni}
             onChange={(e) => {
               setDosya(e.target.files?.[0] ?? null);
+              setMasraf(null);
               yukle.reset();
               onizle.reset();
               setSonuc(null);
@@ -127,15 +140,24 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
             ozet={on}
             baslik={`${k.ad} — sorunlu satırlar`}
             uygulaMetni={k.yuklendi ? "Uygula (eskisinin yerine geçer)" : "Uygula"}
-            uygulanamaz={yazmaKilitli || on.dosyadaki === 0}
+            uygulanamaz={yazmaKilitli || on.dosyadaki === 0 || (on.masraf_secimi_gerekli && masraf === null)}
             bekliyor={yukle.isPending}
             kilitNedeni={kilitNedeni}
             onUygula={uygula}
             onVazgec={() => onizle.reset()}
           >
             <p className="text-xs text-muted-foreground">
+              {on.bicim_ad && <b>{on.bicim_ad}. </b>}
               Dosyada {on.dosyadaki} {mizanTur ? "hesap" : "kalem"}; dönemde şu an {on.mevcut}.
             </p>
+            {on.masraf_secimi_gerekli && (
+              <MasrafSecimi
+                secim={masraf}
+                dahilSecilebilir={on.masraf_dahil_secilebilir}
+                tutar={on.masraf_tutari ?? null}
+                onSec={setMasraf}
+              />
+            )}
           </SmmOnizlemeKutusu>
         </div>
       )}
@@ -176,6 +198,43 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
       )}
       {kayip.diyalog}
     </li>
+  );
+}
+
+/**
+ * Canias Alımlar raporunda zorunlu soru: masraflar alım tutarına dahil mi (muhasebe kuralı doğrulanmadı, varsayılan yok). Seçilmeden
+ * "Uygula" pasif. Özet raporunda masraf sütununun anlamı belli olmadığından "Evet" seçilemez.
+ */
+function MasrafSecimi({
+  secim,
+  dahilSecilebilir,
+  tutar,
+  onSec,
+}: {
+  secim: boolean | null;
+  dahilSecilebilir: boolean;
+  tutar: string | null;
+  onSec: (x: boolean) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-sm">
+      <legend className="px-1 font-medium">Masraflar alım tutarına dahil edilsin mi? (zorunlu)</legend>
+      <span className="flex flex-wrap items-center gap-4">
+        <label className={cn("flex items-center gap-1.5", !dahilSecilebilir && "text-muted-foreground")}>
+          <input type="radio" name="masraf_dahil" checked={secim === true} disabled={!dahilSecilebilir} onChange={() => onSec(true)} />
+          Evet{tutar !== null && ` (+${paraBicimle(tutar, "TL")})`}
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="radio" name="masraf_dahil" checked={secim === false} onChange={() => onSec(false)} />
+          Hayır
+        </label>
+      </span>
+      <span className="text-xs text-muted-foreground">
+        {dahilSecilebilir
+          ? "Toplam Masraf + Diğer Masraflar. Muhasebe kuralı doğrulanmadı; seçiminiz günlüğe yazılır."
+          : "Özet raporunda masraf sütununun anlamı doğrulanmadı; masraf dahil için Detay raporunu yükleyin."}
+      </span>
+    </fieldset>
   );
 }
 
@@ -325,10 +384,11 @@ export default function SmmVeri() {
             </ul>
           </section>
           <p className="-mt-2 text-xs text-muted-foreground">
-            Dosya, bugünkü SMM Excel'inin ilgili sayfası (HM-YM ALIŞ SATIŞ, İADELER, ÜRETİM, DSS, ŞAHİT, GİDER MİZAN, STOK MİZAN), şablon ya
-            da tek sayfalık bir Canias raporu olabilir. Önce önizleme gösterilir; "Uygula" o kaynağın eski verisinin yerine geçer, boş ya da
-            yanlış dosya veriyi değiştirmez. Son yükleme "Geri al" ile geri alınabilir. Gider ve stok mizanı satırları "Satırları gör /
-            düzenle" ile elle de girilebilir.
+            Alım, satış ve sayımda Canias raporu (Alımlar, Satış Raporu, Stok Raporu) olduğu gibi yüklenir. Dosya ayrıca bugünkü SMM
+            Excel'inin ilgili sayfası (HM-YM ALIŞ SATIŞ, İADELER, ÜRETİM, DSS, ŞAHİT, GİDER MİZAN, STOK MİZAN), şablon ya da tek sayfalık
+            bir rapor olabilir. Önce önizleme gösterilir; "Uygula" o kaynağın eski verisinin yerine geçer, boş ya da yanlış dosya veriyi
+            değiştirmez. Son yükleme "Geri al" ile geri alınabilir. Gider ve stok mizanı satırları "Satırları gör / düzenle" ile elle de
+            girilebilir.
           </p>
 
           <AyarKarti

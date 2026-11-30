@@ -127,7 +127,7 @@ def test_kapanis_on_kontrolu_eksikleri_soyler_zorla_ile_kapatir(istemci, oturum)
     r = _kilit(istemci, did, True)
     assert r.status_code == 409 and r.json()["kod"] == "kapanis_eksik", r.text
     eksikler = r.json()["alanlar"]["eksikler"]
-    assert "Eksik veri: Alım ve satış" in eksikler and "Eksik veri: Gider mizanı (720 / 730)" in eksikler
+    assert "Eksik veri: Alımlar" in eksikler and "Eksik veri: Gider mizanı (720 / 730)" in eksikler
     assert "Açılış stoku Eylül 2026 kapanışıyla uyuşmuyor (1 kalem, fark 120,00 TL)" in eksikler
     assert istemci.get(f"{A}/smm/donemler/{did}/veri").json()["donem"]["kilitli"] is False
 

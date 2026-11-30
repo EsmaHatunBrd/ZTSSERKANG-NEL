@@ -42,7 +42,7 @@ def test_kontrol_listesi_ve_kaynak_yukleme(istemci):  # noqa: F811
     did = _ekim(istemci)
     v = istemci.get(f"{A}/smm/donemler/{did}/veri").json()
     assert v["donem_basi"]["kaynak"] == "devir" and v["donem_basi"]["hazir"] is True and D_(v["donem_basi"]["tutar"]) == 480
-    assert set(v["eksik"]) == {"Alım ve satış", "Üretim miktarları", "Sayım (dönem sonu stok)", "Gider mizanı (720 / 730)"}
+    assert set(v["eksik"]) == {"Alımlar", "Üretim miktarları", "Sayım (dönem sonu stok)", "Gider mizanı (720 / 730)"}
     # alım: biber 50 KG 700 TL; ayrıca 5 KG satış; yeni kalem YENI-1
     alim = _rapor(ALIM_BASLIK, [
         [None, "HM-1", "Biber", 9, 9, "KG", 50, None, None, None, 700, 0] + [None] * 7 + ["Alış"],

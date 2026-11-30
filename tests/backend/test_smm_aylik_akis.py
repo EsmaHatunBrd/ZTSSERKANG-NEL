@@ -56,7 +56,7 @@ def test_aylik_akis_uctan_uca(istemci):  # noqa: F811
 
     # 2) 7 kaynak sırayla; her yüklemeden sonra o kaynak tamam, eksik listesi kısalır
     dosyalar = _dosyalar()
-    assert tuple(k["kaynak"] for k in v["kaynaklar"]) == SIRA
+    assert tuple(k["kaynak"] for k in v["kaynaklar"] if k["kaynak"] != "satis") == SIRA   # satış: ayrı kaynak (Canias Satış Raporu); eski alım dosyası onu da yazar
     for kaynak in SIRA:
         r = _yukle(istemci, did, kaynak, dosyalar[kaynak])
         assert r.status_code == 200, f"{kaynak}: {r.text}"

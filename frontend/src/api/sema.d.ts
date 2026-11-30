@@ -2739,6 +2739,9 @@ export interface paths {
         /**
          * Veri Onizle
          * @description Yüklemeden önce: yeni / değişen / aynı / sıfırlanacak kalem, sorunlu satırlar (yazılmayacak), uyarılar. Hiçbir şey yazılmaz.
+         *
+         *     Canias raporu olduğu gibi tanınır (`bicim`): alım kaynağında Alımlar Detay / Özet, satış kaynağında Satış Raporu, sayım kaynağında
+         *     Stok Raporu Detay / Özet. Alımlar raporunda `masraf_secimi_gerekli` true döner; `masraf_dahil` burada isteğe bağlıdır (yükleme zorunlu).
          */
         post: operations["veri_onizle_api_v1_smm_donemler__donem_id__veri__kaynak__onizle_post"];
         delete?: never;
@@ -2758,7 +2761,12 @@ export interface paths {
         put?: never;
         /**
          * Veri Yukle
-         * @description Tek bir veri kaynağını (alim, iade, uretim, sayim, sahit, gider_mizan, stok_mizan) dosyadan yükler; o kaynağın eski verisi yerine geçer.
+         * @description Tek bir veri kaynağını (alim, satis, iade, uretim, sayim, sahit, gider_mizan, stok_mizan) dosyadan yükler; o kaynağın eski verisi
+         *     yerine geçer. Alım ve satış ayrı kaynaktır: biri yüklenince diğerinin verisi değişmez (eski birleşik alım-satış dosyası alım
+         *     kaynağına yüklenince ikisini birden yazar).
+         *
+         *     Canias Alımlar raporunda `masraf_dahil` (true / false) ZORUNLU: verilmezse 422 `masraf_secimi_gerekli`; Özet raporunda true ise 422
+         *     `masraf_ozet_raporu` (masraf sütununun anlamı doğrulanmadı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
          *
          *     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
          *     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`.
@@ -4496,6 +4504,8 @@ export interface components {
         Body_veri_onizle_api_v1_smm_donemler__donem_id__veri__kaynak__onizle_post: {
             /** Dosya */
             dosya: string;
+            /** Masraf Dahil */
+            masraf_dahil?: string | null;
         };
         /** Body_veri_yukle_api_v1_smm_donemler__donem_id__veri__kaynak__post */
         Body_veri_yukle_api_v1_smm_donemler__donem_id__veri__kaynak__post: {
@@ -4506,6 +4516,8 @@ export interface components {
              * @default false
              */
             onay: boolean;
+            /** Masraf Dahil */
+            masraf_dahil?: string | null;
         };
         /** Body_yukle_api_v1_liste_fiyatlari_yukle_post */
         Body_yukle_api_v1_liste_fiyatlari_yukle_post: {
@@ -4544,6 +4556,95 @@ export interface components {
             yil?: number | null;
             /** Ay */
             ay?: number | null;
+        };
+        /**
+         * CaniasAlimFiyati
+         * @description Canias Alımlar Detay'dan malzeme başına seçilen son alış fiyatı. yontem: tek | agirlikli_ortalama | en_buyuk_miktar.
+         */
+        CaniasAlimFiyati: {
+            /** Kod */
+            kod: string;
+            /** Fiyat */
+            fiyat: string;
+            /** Para */
+            para: string;
+            /**
+             * Belge Tarihi
+             * Format: date
+             */
+            belge_tarihi: string;
+            /** Satir Sayisi */
+            satir_sayisi: number;
+            /** Yontem */
+            yontem: string;
+        };
+        /**
+         * CaniasAlimOzeti
+         * @description Fiyat listesi Canias 'Alımlar Detay' raporundan okunduysa (yoksa null). notlar: doğrulanmamış kurallar dahil açıklamalar.
+         */
+        CaniasAlimOzeti: {
+            /** Rapor */
+            rapor: string;
+            /**
+             * Notlar
+             * @default []
+             */
+            notlar: string[];
+            /**
+             * Fatura Tipleri
+             * @default {}
+             */
+            fatura_tipleri: {
+                [key: string]: number;
+            };
+            /**
+             * Sifir Fiyat Atlanan
+             * @default 0
+             */
+            sifir_fiyat_atlanan: number;
+            /**
+             * Sifir Miktar Atlanan
+             * @default 0
+             */
+            sifir_miktar_atlanan: number;
+            /**
+             * Fiyatlar
+             * @default []
+             */
+            fiyatlar: components["schemas"]["CaniasAlimFiyati"][];
+        };
+        /**
+         * CaniasStokOzeti
+         * @description Stokta kalan Canias 'Stok Raporu Detay' raporundan okunduysa (yoksa null).
+         */
+        CaniasStokOzeti: {
+            /** Rapor */
+            rapor: string;
+            /**
+             * Notlar
+             * @default []
+             */
+            notlar: string[];
+            /**
+             * Kartsiz Kod
+             * @default 0
+             */
+            kartsiz_kod: number;
+            /**
+             * Kartsiz Satir
+             * @default 0
+             */
+            kartsiz_satir: number;
+            /**
+             * Eksi Depo Satiri
+             * @default 0
+             */
+            eksi_depo_satiri: number;
+            /**
+             * Depo Sayisi
+             * @default 0
+             */
+            depo_sayisi: number;
         };
         /** CarpanCikis */
         CarpanCikis: {
@@ -4966,6 +5067,7 @@ export interface components {
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
+            canias?: components["schemas"]["CaniasAlimOzeti"] | null;
         };
         /** FiyatListesiRevize */
         FiyatListesiRevize: {
@@ -8034,11 +8136,28 @@ export interface components {
             fark_yuzde: string | null;
         };
         /**
-         * SmmKaynakOnizleme
-         * @description Aylık kaynak önizlemesi (yazmaz). Kalem kaynaklarında sayılar kalem, mizanlarda hesap bazındadır. `silinecek`: değeri sıfırlanacak
-         *     (mizanda: silinecek) mevcut kayıt. `mevcut` / `dosyadaki`: satır kaybı denetiminin karşılaştırdığı sayılar (yarıdan azsa onay istenir).
+         * SmmKaynakOnizlemeCanias
+         * @description Aylık kaynak önizlemesi + okunan biçim ve masraf seçimi.
          */
-        SmmKaynakOnizleme: {
+        SmmKaynakOnizlemeCanias: {
+            /** Bicim */
+            bicim?: string | null;
+            /** Bicim Ad */
+            bicim_ad?: string | null;
+            /**
+             * Masraf Secimi Gerekli
+             * @default false
+             */
+            masraf_secimi_gerekli: boolean;
+            /**
+             * Masraf Dahil Secilebilir
+             * @default false
+             */
+            masraf_dahil_secilebilir: boolean;
+            /** Masraf Tutari */
+            masraf_tutari?: string | null;
+            /** Masraf Dahil */
+            masraf_dahil?: boolean | null;
             /**
              * Okunan
              * @default 0
@@ -8120,6 +8239,74 @@ export interface components {
          * @description Aylık kaynak yüklemesinin özeti; `sorunlu` satırlar yazılmadı.
          */
         SmmKaynakYuklemeSonucu: {
+            /**
+             * Okunan
+             * @default 0
+             */
+            okunan: number;
+            /**
+             * Yeni
+             * @default 0
+             */
+            yeni: number;
+            /**
+             * Degisen
+             * @default 0
+             */
+            degisen: number;
+            /**
+             * Ayni
+             * @default 0
+             */
+            ayni: number;
+            /**
+             * Silinecek
+             * @default 0
+             */
+            silinecek: number;
+            /**
+             * Atlanan
+             * @default 0
+             */
+            atlanan: number;
+            /**
+             * Sorunlu
+             * @default []
+             */
+            sorunlu: components["schemas"]["SorunluSatir"][];
+            /**
+             * Uyarilar
+             * @default []
+             */
+            uyarilar: string[];
+            /** Kaynak */
+            kaynak: string;
+            /** Ad */
+            ad: string;
+        };
+        /**
+         * SmmKaynakYuklemeSonucuCanias
+         * @description Aylık kaynak yüklemesinin özeti + okunan biçim ve masraf seçimi.
+         */
+        SmmKaynakYuklemeSonucuCanias: {
+            /** Bicim */
+            bicim?: string | null;
+            /** Bicim Ad */
+            bicim_ad?: string | null;
+            /**
+             * Masraf Secimi Gerekli
+             * @default false
+             */
+            masraf_secimi_gerekli: boolean;
+            /**
+             * Masraf Dahil Secilebilir
+             * @default false
+             */
+            masraf_dahil_secilebilir: boolean;
+            /** Masraf Tutari */
+            masraf_tutari?: string | null;
+            /** Masraf Dahil */
+            masraf_dahil?: boolean | null;
             /**
              * Okunan
              * @default 0
@@ -9048,6 +9235,24 @@ export interface components {
             /** Elle Uyari */
             elle_uyari?: string | null;
         };
+        /**
+         * SmmVeriYuklemeCikis
+         * @description Kaynak yükleme yanıtı: veri durumu + yüklemenin özeti (biçim ve masraf seçimi dahil).
+         */
+        SmmVeriYuklemeCikis: {
+            donem: components["schemas"]["SmmDonemCikis"];
+            donem_basi: components["schemas"]["SmmDonemBasi"];
+            /** Kaynaklar */
+            kaynaklar: components["schemas"]["SmmVeriKaynagi"][];
+            /** Eksik */
+            eksik: string[];
+            ayarlar: components["schemas"]["SmmVeriAyarlari"];
+            /** Turler */
+            turler: string[];
+            grupsuz?: components["schemas"]["SmmGrupsuzKalemler"] | null;
+            devir?: components["schemas"]["SmmVeriDevir"] | null;
+            yukleme?: components["schemas"]["SmmKaynakYuklemeSonucuCanias"] | null;
+        };
         /** SmmYalnizButce */
         SmmYalnizButce: {
             /** Kod */
@@ -9315,6 +9520,7 @@ export interface components {
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
+            canias?: components["schemas"]["CaniasStokOzeti"] | null;
         };
         /** StokDevriSatiri */
         StokDevriSatiri: {
@@ -17893,7 +18099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SmmKaynakOnizleme"];
+                    "application/json": components["schemas"]["SmmKaynakOnizlemeCanias"];
                 };
             };
             /** @description Not Found */
@@ -17949,7 +18155,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SmmVeriDurumu"];
+                    "application/json": components["schemas"]["SmmVeriYuklemeCikis"];
                 };
             };
             /** @description Not Found */

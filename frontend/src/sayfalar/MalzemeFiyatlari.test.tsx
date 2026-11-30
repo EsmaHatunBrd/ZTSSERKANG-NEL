@@ -305,6 +305,39 @@ describe("MalzemeFiyatlari", () => {
     expect(bolum).not.toHaveTextContent("TL");
   });
 
+  it("Canias Alımlar Detay önizlemesi: notlar bölümü, yeni fiyatın para birimi ve son alış tarihi görünür", async () => {
+    sunucu.use(
+      http.post("*/api/v1/import/fiyat-listesi", () =>
+        HttpResponse.json({
+          yeni: [],
+          degisen: [{ kod: "M-001", eski: "0.10", yeni: "0.105" }],
+          ayni: 0,
+          hatali: [],
+          ozet: { okunan: 3, yeni: 0, degisen: 1, ayni: 0, silinecek: 0, atlanan: 0, sorunlu: [], uyarilar: [] },
+          canias: {
+            rapor: "Alımlar Detay",
+            notlar: ["Son alış fiyatı (belge tarihine göre) alındı; ortalama alınmadı — doğrulanmalı."],
+            fatura_tipleri: { A1: 3 },
+            sifir_fiyat_atlanan: 0,
+            sifir_miktar_atlanan: 0,
+            fiyatlar: [{ kod: "M-001", fiyat: "0.105", para: "USD", belge_tarihi: "2026-06-02", satir_sayisi: 1, yontem: "tek" }],
+          },
+        }),
+      ),
+    );
+    const u = userEvent.setup();
+    kurSayfa(<MalzemeFiyatlari />);
+    await u.click(await screen.findByRole("button", { name: "Fiyat listesi yükle" }));
+    await u.upload(await screen.findByLabelText("Fiyat listesi dosyası"), new File(["x"], "Alimlar Detay.xlsx"));
+    await u.click(screen.getByRole("button", { name: "Önizle" }));
+    const bolum = await screen.findByRole("region", { name: "Canias Alımlar Detay raporu okundu" });
+    expect(within(bolum).getByText(/doğrulanmalı/)).toBeInTheDocument();
+    const panel = screen.getByRole("tabpanel");
+    expect(within(panel).getByText("Son alış")).toBeInTheDocument();
+    expect(within(panel).getByText("02.06.2026")).toBeInTheDocument();
+    expect(within(panel).getByText(/0,1050 USD/)).toBeInTheDocument();
+  });
+
   it("fiyat listesi önizlemesi 4 ondalıkla ve para birimi olmadan gösterilir", async () => {
     const u = userEvent.setup();
     kurSayfa(<MalzemeFiyatlari />);

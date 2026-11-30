@@ -10,6 +10,11 @@ function kur(havuz = bozukHavuz) {
   return onGonder;
 }
 
+/** Diyalog açılınca odağı kendisi ilk alana taşır; yük altında bu geç olur ve yazılan karakterler başka alana gider. Önce yerleşmesini bekle. */
+async function odakYerlessin() {
+  await waitFor(() => expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true), { timeout: 15000 });
+}
+
 describe("HavuzDiyalogu (Faz 5b G1)", () => {
   it("taban × çarpanlar = Gider Toplamı canlı hesaplanır ve taban/çarpanlarla gönderilir", async () => {
     const u = userEvent.setup();
@@ -88,6 +93,7 @@ describe("HavuzDiyalogu (Faz 5b G1)", () => {
   it("Tutarla modunda toplam değişince alt kalemler değişmez; fark TL olarak açıklanır ve kaydetmeden önce sorulur", async () => {
     const u = userEvent.setup();
     const onGonder = kur();
+    await odakYerlessin();
     // Başta pay toplamı %56,7: TL farkı da yazılır.
     expect(screen.getByTestId("form-tl-fark")).toHaveTextContent(
       "Alt kalemlerin toplamı 56.700,00 TL, gider toplamı 100.000,00 TL; aradaki fark 43.300,00 TL (dağıtılmadan kalır).",
@@ -99,14 +105,14 @@ describe("HavuzDiyalogu (Faz 5b G1)", () => {
     expect(screen.getByLabelText("Tutar (TL) 1")).toHaveValue("30000");
     expect(screen.getByLabelText("Tutar (TL) 2")).toHaveValue("26700");
     // tam süit yükünde form yeniden çizimi 1 sn varsayılanını aşabiliyor
-    await waitFor(() => expect(screen.getByTestId("form-pay-1")).toHaveTextContent("60,0 %"), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByTestId("form-pay-1")).toHaveTextContent("60,0 %"), { timeout: 15000 });
     expect(screen.getByTestId("form-pay-toplam")).toHaveTextContent("113,4 %");
     expect(screen.getByTestId("form-tl-fark")).toHaveTextContent(
       "Alt kalemlerin toplamı 56.700,00 TL, gider toplamı 50.000,00 TL; aradaki fark 6.700,00 TL (alt kalemler fazla).",
     );
     await u.type(screen.getByLabelText("Neden"), "bütçe");
     await u.click(screen.getByRole("button", { name: "Kaydet" }));
-    const onay = await screen.findByRole("dialog", { name: "Pay toplamı %100 değil" }, { timeout: 5000 });
+    const onay = await screen.findByRole("dialog", { name: "Pay toplamı %100 değil" }, { timeout: 15000 });
     expect(onay).toHaveTextContent("aradaki fark 6.700,00 TL");
     await u.click(within(onay).getByRole("button", { name: "Yine de kaydet" }));
     // Toplam değiştiği için dokunulmamış satırlar da ekrandaki TL tutarıyla gider (payları sessizce yeni toplama taşınmaz).
@@ -114,7 +120,7 @@ describe("HavuzDiyalogu (Faz 5b G1)", () => {
       { alt_kalem: "Dolum", tutar: "30000", baz_miktar: "1" },
       { alt_kalem: "Etiketleme", tutar: "26700", baz_miktar: "1" },
     ]);
-  }, 20_000); // çok adımlı form; tam süit yükünde 5 sn varsayılanını aşabiliyor
+  }, 45_000); // çok adımlı form; tam süit yükünde 5 sn varsayılanını aşabiliyor
 
   it("Yüzdeyle moduna geçince paylar dolar ve pay_orani ile gönderilir; alt kalem eklenip silinebilir", async () => {
     const u = userEvent.setup();
@@ -171,6 +177,7 @@ describe("HavuzDiyalogu (Faz 5b G1)", () => {
   it("tutar modunda boş tutar ve geçersiz çarpan hata verir", async () => {
     const u = userEvent.setup();
     const onGonder = kur();
+    await odakYerlessin();
     await u.clear(screen.getByLabelText("Tutar (TL) 1"));
     await u.type(screen.getByLabelText("Taban tutar (TL)"), "100");
     await u.click(screen.getByRole("button", { name: "Çarpan ekle" }));
@@ -178,8 +185,8 @@ describe("HavuzDiyalogu (Faz 5b G1)", () => {
     await u.type(screen.getByLabelText("Neden"), "x");
     await u.click(screen.getByRole("button", { name: "Kaydet" }));
     // Zod çözücüsü eşzamansız; yük altında 1 sn'yi aşabiliyor (tam süit koşusunda görüldü).
-    expect(await screen.findByText("Çarpan 0'dan büyük olmalı", {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(await screen.findByText("Sayı olmalı", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText("Çarpan 0'dan büyük olmalı", {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(await screen.findByText("Sayı olmalı", {}, { timeout: 15000 })).toBeInTheDocument();
     expect(onGonder).not.toHaveBeenCalled();
-  }, 20_000); // çok adımlı form; tam süit yükünde 5 sn varsayılanı aşabiliyor
+  }, 45_000); // çok adımlı form; tam süit yükünde 5 sn varsayılanı aşabiliyor
 });

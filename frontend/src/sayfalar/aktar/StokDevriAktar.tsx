@@ -36,7 +36,7 @@ const satirHucreleri = (s: StokDevriAktarimSatiri): ReactNode[] => [
   ...ALANLAR.map((a) => hucre(s, a)),
 ];
 
-/** Veri Aktar → Stokta kalan: şablonu indir, doldur, önizle, nedenle uygula. Kayıtlar seçili çalışmaya yazılır. */
+/** Veri Aktar → Stokta kalan: Canias 'Stok Raporu Detay' ya da şablon; önizle, nedenle uygula. Kayıtlar seçili çalışmaya yazılır. */
 export function StokDevriAktar() {
   return (
     <div className="flex flex-col gap-4">
@@ -44,11 +44,16 @@ export function StokDevriAktar() {
         tip="stok-devri"
         sablon="stokta_kalan"
         ad="Stokta kalanı içe aktar"
-        aciklama="Şablon sütunları: ürün kodu, stok adedi, stok birim maliyeti; isteğe bağlı enflasyon (boşsa parametre) ve bu yıl üretim adedi (boşsa geçen yıl satışı). Seçili çalışmadaki kayıtlarla karşılaştırılır; yalnız yeni ve değişen ürünler yazılır, her değişiklik geçmişe kaydedilir."
+        aciklama="Canias'tan 'Stok Raporu Detay' raporunu olduğu gibi yükleyin: ürün başına stok adedi tüm depoların toplamı, birim maliyet 'Rapor PB.' sütunundan alınır; ürün kartı olmayan kodlar atlanır, mevcut enflasyon ve üretim adedi korunur ('Stok Raporu Özet' birim maliyet içermediği için kabul edilmez). Eski şablon da yüklenebilir (ürün kodu, stok adedi, stok birim maliyeti; isteğe bağlı enflasyon ve üretim adedi). Seçili çalışmadaki kayıtlarla karşılaştırılır; yalnız yeni ve değişen ürünler yazılır, her değişiklik geçmişe kaydedilir."
         onizlemeGoster={(o) => {
-          const eksik = Object.entries(o.sutunlar).filter(([, bulunan]) => bulunan === null);
+          const eksik = o.canias ? [] : Object.entries(o.sutunlar).filter(([, bulunan]) => bulunan === null);
           return (
             <>
+              {o.canias && (
+                <p className="text-sm">
+                  Canias {o.canias.rapor} raporu okundu: ürün kartı olmayan {o.canias.kartsiz_kod} kod atlandı. Notlar aşağıdaki uyarılarda.
+                </p>
+              )}
               {eksik.length > 0 && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">
                   Dosyada bulunamayan sütunlar: {eksik.map(([s]) => s).join(", ")}

@@ -268,11 +268,20 @@ def _hucre_sayi(v, oran: bool = False) -> Decimal | None:
 def aktarim_oku(dosya_yolu) -> tuple[dict[str, str | None], list[dict], list[dict]]:
     """xlsx ilk sayfası -> (sütun eşlemesi, satırlar, hatalar). Satır: {satir_no, urun_kodu, adet, birim_maliyet, enflasyon, uretim_adedi}.
     Boş satırlar atlanır; hatalı satırlar atlanmaz, `hatalar`a {satir_no, mesaj} olarak yazılır."""
-    from .excel_ortak import Alan, baslik_satirini_bul, sablon_denetle
+    return _sablon_oku(_kitap(dosya_yolu))
+
+
+def _kitap(dosya_yolu):
+    from .excel_ortak import sablon_denetle
     from .import_servisi import kitap_ac
-    from .yukleme_guvenligi import sayfa_sec
     wb = kitap_ac(dosya_yolu, data_only=True)
     sablon_denetle(wb, "stokta_kalan")
+    return wb
+
+
+def _sablon_oku(wb) -> tuple[dict[str, str | None], list[dict], list[dict]]:
+    from .excel_ortak import Alan, baslik_satirini_bul
+    from .yukleme_guvenligi import sayfa_sec
     ws = sayfa_sec(wb, "Stokta Kalan", ("Stok Devri", "Stokta Kalanlar"), ilk_sayfaya_dus=True, kanonik_ad=False)
     satirlar_ham = [list(r) for r in ws.iter_rows(values_only=True)]
     if not satirlar_ham:
@@ -305,8 +314,14 @@ def aktarim_oku(dosya_yolu) -> tuple[dict[str, str | None], list[dict], list[dic
 
 
 def aktarim_onizle(s: Session, sen: m.Senaryo, dosya_yolu) -> dict:
-    """Hiçbir şey yazmaz. Bilinmeyen ürün ve tekrar eden ürün kodu hata satırıdır."""
-    sutunlar, satirlar, hatalar = aktarim_oku(dosya_yolu)
+    """Hiçbir şey yazmaz. Bilinmeyen ürün ve tekrar eden ürün kodu hata satırıdır.
+    Canias "Stok Raporu Detay" olduğu gibi gelirse `_canias_onizle` (kartsız kodlar hata değil, atlanır)."""
+    from . import canias_rapor_okuyucu as cr
+    wb = _kitap(dosya_yolu)
+    rapor = cr.rapor_bul(wb)
+    if rapor is not None:
+        return _canias_onizle(s, sen, rapor)
+    sutunlar, satirlar, hatalar = _sablon_oku(wb)
     urunler = {u.kod: u for u in s.scalars(select(m.Urun).where(m.Urun.kod.in_([r["urun_kodu"] for r in satirlar])))} if satirlar else {}
     mevcut = kayitlar(s, sen.id)
     gorulen: dict[str, int] = {}
@@ -335,6 +350,86 @@ def aktarim_onizle(s: Session, sen: m.Senaryo, dosya_yolu) -> dict:
                                  "deger": None, "neden": h["mesaj"]} for h in hatalar],
               uyarilar=["Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz."] if hatalar else [])
     return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz}
+
+
+def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
+    """Canias "Stok Raporu Detay": ürün başına adet = Σ Toplam Stok (tüm depolar), birim maliyet = 'Rapor PB.' miktar ağırlıklı
+    ortalaması (canias_rapor_okuyucu.stok_oku). Yalnız ürün kartı olan kodlar alınır; diğerleri sayılıp atlanır (hata değil).
+    Depolar toplamı eksi çıkan ürün, birden çok stok birimi ya da TL dışı para birimi hata satırıdır (hatalıyken hiçbir şey yazılmaz).
+    Raporda enflasyon / üretim adedi yok: mevcut kayıttaki elle değerler korunur. 'Stok Raporu Özet' birim maliyet içermediği için 422."""
+    from . import canias_rapor_okuyucu as cr
+    from .yukleme_guvenligi import ozet
+    if rapor.tur == "stok_ozet":
+        raise DogrulamaHatasi(cr.OZET_RAPOR_HATASI, kod="canias_ozet_rapor")
+    if rapor.tur != "stok_detay":
+        raise DogrulamaHatasi("Bu dosya Canias 'Alımlar Detay' raporu; stokta kalan için Canias 'Stok Raporu Detay' raporunu yükleyin.",
+                              kod="yanlis_rapor")
+    oku = cr.stok_oku(rapor)
+    urunler = {u.kod: u for u in s.scalars(select(m.Urun).where(m.Urun.kod.in_(list(oku["urunler"]))))} if oku["urunler"] else {}
+    mevcut = kayitlar(s, sen.id)
+    out, hatalar = [], []
+    kartsiz_kod = kartsiz_satir = eksi_satir = sifir_adet = 0
+    birimler: dict[str, int] = {}
+    depolar: set[str] = set()
+    for kod, x in oku["urunler"].items():
+        u = urunler.get(kod)
+        if u is None:
+            kartsiz_kod += 1; kartsiz_satir += x["satirlar"]
+            continue
+        eksi_satir += x["eksi_satir"]
+        depolar |= x["depolar"]
+        for b in x["birimler"]:
+            birimler[b] = birimler.get(b, 0) + 1
+        sorun = list(x["hatalar"])
+        if len(x["birimler"]) > 1:
+            sorun.append(f"birden çok stok birimi ({', '.join(sorted(x['birimler']))}); toplanamaz")
+        if x["paralar"] - {"TL"}:
+            sorun.append(f"para birimi TL değil ({', '.join(sorted(x['paralar']))})")
+        if not sorun and x["adet"] < 0:
+            sorun.append(f"depolar toplamı eksi ({x['adet']}); Canias stok raporu kontrol edilmeli")
+        k = mevcut.get(u.id)
+        if not sorun:
+            try:
+                yeni = dogrula(x["adet"], x["birim_maliyet"] if x["adet"] > 0 else None,
+                               k.enflasyon if k is not None else None, k.uretim_adedi if k is not None else None)
+            except DogrulamaHatasi as e:
+                sorun.append(e.mesaj if x["birim_maliyet"] is not None else "stok var ama 'Rapor PB.' boş; birim maliyet bulunamadı")
+        if sorun:
+            hatalar.append({"satir_no": x["satir"], "mesaj": f"{kod}: {'; '.join(sorun)}"[:500]}); continue
+        if k is None and yeni["adet"] == 0:   # stoku olmayan ürüne boş kayıt açılmaz (etkisi yok)
+            sifir_adet += 1; continue
+        eski = {a: getattr(k, a) for a in ALANLAR} if k is not None else None
+        durum = "yeni" if k is None else ("ayni" if eski == yeni else "degisen")
+        out.append({"satir_no": x["satir"], "urun_kodu": kod, "ad": u.ad, **decimal_str(yeni), "durum": durum,
+                    "eski": decimal_str(eski) if durum == "degisen" else None, "_urun": u, "_degerler": yeni})
+    hatalar.sort(key=lambda h: h["satir_no"])
+    out.sort(key=lambda r: r["satir_no"])
+    if oku["okunan"] == 0:
+        raise DogrulamaHatasi("Dosyada okunabilen stok satırı yok; mevcut veri değiştirilmedi.", kod="bos_dosya")
+    notlar = [cr.NOT_RAPOR_PB, cr.NOT_DEPO, cr.NOT_ENFLASYON]
+    uyarilar = list(notlar)
+    if depolar:
+        uyarilar.append(f"Ürün kartı olan kodlarda {len(depolar)} depo toplandı: {', '.join(sorted(depolar)[:15])}{' …' if len(depolar) > 15 else ''}.")
+    if eksi_satir:
+        uyarilar.append(f"{eksi_satir} depo/parti satırında Toplam Stok eksi: adede dahil edildi, birim maliyet ortalamasına katılmadı.")
+    if sifir_adet:
+        uyarilar.append(f"Depolar toplamı 0 olan {sifir_adet} ürün için kayıt açılmadı (stok etkisi yok).")
+    if kartsiz_kod:
+        uyarilar.append(f"Ürün kartı olmayan {kartsiz_kod} kod ({kartsiz_satir} satır; hammadde, ambalaj vb.) atlandı.")
+    if birimler:
+        uyarilar.append("Stok birimleri (ürün sayısı): " + ", ".join(f"{b} {n}" for b, n in sorted(birimler.items())) + ".")
+    if hatalar:
+        uyarilar.append("Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz.")
+    sayac = {d: sum(1 for r in out if r["durum"] == d) for d in ("yeni", "degisen", "ayni")}
+    oz = ozet(okunan=oku["okunan"], yeni=sayac["yeni"], degisen=sayac["degisen"], ayni=sayac["ayni"], atlanan=kartsiz_satir + len(hatalar),
+              sorunlu_satirlar=[{"satir": h["satir_no"], "kod": h["mesaj"].split(":", 1)[0], "alan": None, "deger": None, "neden": h["mesaj"]}
+                                for h in hatalar],
+              uyarilar=uyarilar)
+    sutunlar = {"urun_kodu": "Malzeme", "stok_adet": "Toplam Stok (depolar toplamı)", "stok_birim_maliyet": "Rapor PB. (ağırlıklı ortalama)",
+                "enflasyon": None, "uretim_adedi": None}
+    canias = {"rapor": "Stok Raporu Detay", "notlar": notlar, "kartsiz_kod": kartsiz_kod, "kartsiz_satir": kartsiz_satir,
+              "eksi_depo_satiri": eksi_satir, "depo_sayisi": len(depolar)}
+    return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz, "canias": canias}
 
 
 def aktarim_uygula(s: Session, sen: m.Senaryo, dosya_yolu, neden: str, kullanici: str = "sistem", onay: bool = False,

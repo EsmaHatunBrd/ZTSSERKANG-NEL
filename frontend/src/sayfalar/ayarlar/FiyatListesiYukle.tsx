@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Girdi } from "@/bilesenler/Girdi";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/bilesenler/ui/tabs";
 import { paraBicimle } from "@/yardimcilar/para";
-import { bugunIso } from "@/yardimcilar/tarih";
+import { bugunIso, goster as tarihGoster } from "@/yardimcilar/tarih";
 import { hataMetniVarsa } from "@/api/istemci";
 import { SablonIndir, YuklemeYardimi } from "@/bilesenler/SablonIndir";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
@@ -69,13 +69,18 @@ export function FiyatListesiYukle({ senaryo, onKapat, onBasari }: Props) {
   }
 
   const hata = hataMetniVarsa(onizle.error) ?? hataMetniVarsa(uygula.error);
+  /** Canias Alımlar Detay yüklendiyse kod -> seçilen son alış (para birimi, belge tarihi). */
+  const canias = useMemo(() => (onizleme?.canias ? new Map(onizleme.canias.fiyatlar?.map((f) => [f.kod, f]) ?? []) : null), [onizleme]);
 
   return (
     <Dialog open onOpenChange={(a) => !a && onKapat()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Fiyat listesi yükle</DialogTitle>
-          <DialogDescription>Excel dosyasını seçin, değişiklikleri önizleyin, sonra uygulayın.</DialogDescription>
+          <DialogDescription>
+            Canias'tan "Alımlar Detay" raporunu olduğu gibi yükleyin: her malzemenin son alış fiyatı (belge tarihine göre) kendi para
+            biriminde alınır. Önizleyin, sonra uygulayın. Eski fiyat listesi şablonu da yüklenebilir.
+          </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-3" noValidate onSubmit={handleSubmit(uygulaBaslat)}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -140,6 +145,22 @@ export function FiyatListesiYukle({ senaryo, onKapat, onBasari }: Props) {
 
           {onizleme && (
             <>
+              {onizleme.canias && (
+                <section
+                  role="region"
+                  aria-labelledby={`${id}-canias-baslik`}
+                  className="rounded-md border border-sky-300/60 bg-sky-50 p-2 text-sm dark:border-sky-700/60 dark:bg-sky-950/30"
+                >
+                  <h3 id={`${id}-canias-baslik`} className="font-medium">
+                    Canias {onizleme.canias.rapor} raporu okundu
+                  </h3>
+                  <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
+                    {onizleme.canias.notlar?.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {onizleme.ozet && <YuklemeOzetiKutusu ozet={onizleme.ozet} baslik="Fiyat listesi — sorunlu satırlar" />}
               {(onizleme.elle?.length ?? 0) > 0 && (
                 <fieldset className="flex flex-col gap-1 rounded-md border p-2 text-sm" aria-label="Elle girilmiş fiyatlar">
@@ -195,20 +216,32 @@ export function FiyatListesiYukle({ senaryo, onKapat, onBasari }: Props) {
                         <th>Kod</th>
                         <th className="text-right">Eski</th>
                         <th className="text-right">Yeni</th>
+                        {canias && <th className="text-right">Son alış</th>}
                       </tr>
                     </thead>
                     <tbody>
-                      {onizleme.degisen.map((d) => (
-                        <tr key={d.kod}>
-                          <td>{d.kod}</td>
-                          <td>
-                            <span className="block text-right tabular-nums">{paraBicimle(d.eski, "", 4)}</span>
-                          </td>
-                          <td>
-                            <span className="block text-right tabular-nums">{paraBicimle(d.yeni, "", 4)}</span>
-                          </td>
-                        </tr>
-                      ))}
+                      {onizleme.degisen.map((d) => {
+                        const alis = canias?.get(d.kod);
+                        return (
+                          <tr key={d.kod}>
+                            <td>{d.kod}</td>
+                            <td>
+                              <span className="block text-right tabular-nums">{paraBicimle(d.eski, "", 4)}</span>
+                            </td>
+                            <td>
+                              <span className="block text-right tabular-nums">
+                                {paraBicimle(d.yeni, "", 4)}
+                                {alis ? ` ${alis.para}` : ""}
+                              </span>
+                            </td>
+                            {canias && (
+                              <td>
+                                <span className="block text-right tabular-nums">{alis ? tarihGoster(alis.belge_tarihi) : "—"}</span>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                   {onizleme.degisen.length === 0 && <p className="text-sm text-muted-foreground">Değişen fiyat yok.</p>}
