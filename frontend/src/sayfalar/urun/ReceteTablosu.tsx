@@ -350,6 +350,40 @@ export function ReceteTablosu({
               <TableRow>
                 <TableCell colSpan={sutunSayisi}>
                   <div className="py-6 text-center text-destructive">{hata}</div>
+                  {recete.length > 0 && (
+                    <div className="flex flex-col gap-2 pb-2">
+                      <p className="text-sm text-muted-foreground">
+                        Reçetedeki malzemeler (hesap yapılamadığı için tutar ve fiyat gösterilmiyor; yukarıdaki eksik giderilince tablo
+                        dolar):
+                      </p>
+                      <table aria-label="Reçete satırları (hesapsız)" className="w-full text-[13px]">
+                        <thead>
+                          <tr className="text-left text-muted-foreground">
+                            <th className="py-1 pr-3 font-medium">Kod</th>
+                            <th className="py-1 pr-3 font-medium">Malzeme</th>
+                            <th className="py-1 pr-3 text-right font-medium">Miktar</th>
+                            <th className="py-1 pr-3 font-medium">Birim</th>
+                            <th className="py-1 text-right font-medium">Fire</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {recete.map((r) => (
+                            <tr key={r.sira} className="border-t">
+                              <td className="py-1 pr-3 tabular-nums" style={{ paddingLeft: `${(r.seviye ?? 0) * 12}px` }}>
+                                {r.malzeme_kodu}
+                              </td>
+                              <td className="py-1 pr-3">{r.ad}</td>
+                              <td className="py-1 pr-3 text-right tabular-nums">{sayiGoster(r.miktar)}</td>
+                              <td className="py-1 pr-3">{r.birim}</td>
+                              <td className="py-1 text-right tabular-nums">
+                                {r.fire_override != null ? `%${fireYuzdeMetni(r.fire_override).replace(".", ",")}` : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </TableCell>
               </TableRow>
             ) : yukleniyor ? (
