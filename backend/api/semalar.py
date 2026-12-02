@@ -1548,6 +1548,79 @@ class AktarimUygulaRecete(BaseModel):
     yeni_urun: int
 
 
+# ---------------------------------------------------------------- Canias ürün ağacından toplu reçete aktarımı
+class ReceteAgaciSatiri(BaseModel):
+    """Açılmış (patlatılmış) reçete satırı. miktar: mamulün 1 birimi başına net miktar; fire_override: motor fire oranı (f ÷ (1 + f))."""
+    seviye: int
+    malzeme_kodu: str
+    ad: str
+    miktar: str
+    birim: str | None = None
+    fire_override: str
+    dugum_tipi: Literal["yaprak", "ara_mamul"]
+
+
+class ReceteAgaciOrnegi(BaseModel):
+    kod: str
+    ad: str
+    satirlar: list[ReceteAgaciSatiri]
+
+
+class ReceteAgaciUrunu(BaseModel):
+    kod: str
+    ad: str
+    durum: Literal["yeni_urun", "recetesiz", "ayni", "farkli"]
+    satir_sayisi: int
+    secili: bool                       # önerilen seçim: yeni_urun ve recetesiz seçili; ayni ve farkli seçili değil
+    kartsiz_malzeme: int               # malzeme kartı olmayan yaprak malzeme sayısı (fiyatı yok: 0 TL alınır)
+    yari_mamuller: list[str]           # doğrudan bileşenlerdeki '02.' kodları
+    yari_mamul_kodu: str | None = None   # tam bir '02.' bileşen varsa kodu (Üretim Adetleri eşleşmesi için; yalnız bilgi)
+    alternatif: str                    # kullanılan Canias reçete alternatifi ('00'; yoksa ilk)
+    mevcut_satir_sayisi: int | None = None   # bu çalışmadaki aktif reçetenin satır sayısı (reçete yoksa null)
+
+
+class ReceteAgaciHatasi(BaseModel):
+    kod: str
+    ad: str
+    mesaj: str
+
+
+class ReceteAgaciSayilari(BaseModel):
+    urun: int                  # aktarılabilir satış mamulü
+    yeni_urun: int
+    recetesiz: int
+    ayni: int
+    farkli: int
+    sorunlu: int               # ağacı kurulamayan ürün (döngü, derinlik, geçersiz miktar)
+    yari_mamulsuz: int         # reçetesinde hiç '02.' olmayan ürün
+    cok_yari_mamullu: int      # birden çok '02.' içeren ürün
+    kartsiz_malzeme: int       # kartı olmayan farklı malzeme sayısı
+    dosyadaki_urun_agaci: int  # dosyadaki tüm ürün ağaçları (ara ürünler dahil)
+
+
+class AktarimOnizleReceteAgaci(BaseModel):
+    bicim: Literal["tblresult", "finallist"]
+    urunler: list[ReceteAgaciUrunu]
+    hatali: list[ReceteAgaciHatasi]
+    sayilar: ReceteAgaciSayilari
+    kartsiz_malzemeler: list[str]              # örnek kodlar (en çok 20)
+    ornek: ReceteAgaciOrnegi | None = None     # ilk ürünün açılmış reçetesi (en çok 40 satır)
+    ayrinti: ReceteAgaciOrnegi | None = None   # istekte `ayrinti` verildiyse o ürünün tüm satırları
+    ozet: YuklemeOzeti = YuklemeOzeti()
+
+
+class ReceteAgaciUygulanan(BaseModel):
+    kod: str
+    versiyon: int
+    yeni_urun: bool
+
+
+class AktarimUygulaReceteAgaci(BaseModel):
+    uygulanan: list[ReceteAgaciUygulanan]
+    yeni_urun: int
+    atlanan: list[str] = []   # seçildiği hâlde reçetesi dosyadakiyle aynı olduğu için yeni versiyon açılmayan ürün kodları
+
+
 # ---------------------------------------------------------------- Liste fiyatı çalışması (Berrak)
 ListePazari = Literal["yurtici", "yurtdisi"]
 

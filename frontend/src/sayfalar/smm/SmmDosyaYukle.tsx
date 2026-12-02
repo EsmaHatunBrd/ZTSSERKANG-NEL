@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { CircleCheck, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
 import { hataMetni, hataMetniVarsa } from "@/api/istemci";
 import { useSmmReceteOnizle, useSmmReceteYukle, useSmmVeriOnizle, useSmmVeriYukle } from "@/api/sorgular/smm";
 import { EN_COK_DOSYA, useTopluTani } from "@/api/sorgular/topluYukleme";
 import type { SmmAnaReceteOnizleme, TanimaSonucu } from "@/api/tipler";
+import { DUZENLEME_KILITLI_METNI, DuzenlemeKilidi, useDuzenlemeKilidi } from "@/bilesenler/DuzenlemeKilidi";
+import { Girdi } from "@/bilesenler/Girdi";
+import { useOturum } from "@/bilesenler/GirisKapisi";
 import { OnayDiyalogu } from "@/bilesenler/OnayDiyalogu";
 import { SatirKaybiOnayi, satirKaybi, type SatirKaybi } from "@/bilesenler/SatirKaybiOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
+import { useSenaryo } from "@/bilesenler/SenaryoSecici";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { Button } from "@/bilesenler/ui/button";
 import { cn } from "@/lib/utils";
-import { DonemSecici, useSmmDonemSecimi } from "./ortak";
-import { SmmDuzenlemeKilidi, useSmmYazmaKilidi } from "./SmmDuzenlemeKilidi";
+import { alanaYazabilir } from "@/yardimcilar/rolYetkisi";
+import { senaryoEtiketi } from "@/yardimcilar/senaryo";
+import { bugunIso } from "@/yardimcilar/tarih";
+import {
+  FIYAT_YAZMA_ALANI,
+  TARIH_BICIMI,
+  fiyatTipi,
+  satirHatalari,
+  useFiyatYukleme,
+  type FiyatOnizlemeSonucu,
+  type SatirHatasi,
+} from "./dosyaYukleFiyat";
+import { DonemSecici, SECIM_SINIFI, useSmmDonemSecimi } from "./ortak";
+import { SmmDuzenlemeKilidi, useSmmYazabilir } from "./SmmDuzenlemeKilidi";
 import { MasrafSecimi } from "./SmmVeri";
 
 type VeriOnizleme = Awaited<ReturnType<ReturnType<typeof useSmmVeriOnizle>["mutateAsync"]>>;
@@ -23,18 +39,19 @@ interface Satir {
   t: TanimaSonucu;
 }
 
-/** Bir dosyanın önizlemesi; `anahtar` hangi hedef için alındığını söyler (dönem değişince eskisi geçersizdir). */
+/** Bir dosyanın önizlemesi; `anahtar` hangi hedef için alındığını söyler (dönem, çalışma ya da tarih değişince eskisi geçersizdir). */
 interface Onizleme {
   anahtar: string;
   recete?: SmmAnaReceteOnizleme;
   veri?: VeriOnizleme;
+  fiyat?: FiyatOnizlemeSonucu;
   hata?: string;
 }
 
 type Sonuc =
   | { durum: "yukleniyor" }
-  | { durum: "yuklendi"; metin: string; ozet: YuklemeOzetiT | null }
-  | { durum: "hata"; mesaj: string }
+  | { durum: "yuklendi"; metin: string; ozet: YuklemeOzetiT | null; uyarilar?: string[] }
+  | { durum: "hata"; mesaj: string; satirHatalari?: SatirHatasi[] }
   | { durum: "vazgecildi" };
 
 type Soru = { tur: "kayip"; dosya: string; kayip: SatirKaybi } | { tur: "elle"; dosya: string; ad: string; adet: number };
@@ -69,16 +86,40 @@ function ekranYolu(ekran: string | null | undefined, donemId: number | null): st
   return ekran === "smm_veri" && donemId !== null ? `${yol}?donem=${donemId}` : yol;
 }
 
-/** Dosyanın yazacağı yer: aynı yere iki dosya düşerse ikisi de yüklenmez. */
-function hedefAnahtari(t: TanimaSonucu): string | null {
+const gerekir = (t: TanimaSonucu, ne: string) => Boolean(t.yukleme) && t.gereken.includes(ne);
+
+/**
+ * Dosyanın yazacağı yer: aynı yere iki dosya düşerse ikisi de yüklenmez. Fiyat Çalışması dosyalarında hedef tür + seçili çalışmadır.
+ * Satış geçmişi ekleme yapar (yerine geçmez): iki satış dosyası çakışma sayılmaz.
+ */
+function hedefAnahtari(t: TanimaSonucu, senaryoId: number | null): string | null {
   if (!t.yukleme) return null;
+  const ft = fiyatTipi(t);
+  if (ft) return ft === "satis_gecmisi" ? null : `fiyat:${ft}:${gerekir(t, "calisma") ? (senaryoId ?? "") : ""}`;
   return t.yukleme.tip === "smm_recete" ? "recete" : `kaynak:${t.yukleme.kaynak ?? ""}`;
 }
 
-function onizlemeAnahtari(t: TanimaSonucu, donemId: number | null): string | null {
+interface OnizlemeBaglami {
+  donemId: number | null;
+  senaryoId: number | null;
+  calismaKilitli: boolean;
+  neden: string;
+  tarih: string;
+}
+
+/** Önizlemenin alındığı hedef; gerekenler (dönem, çalışma, neden, tarih) hazır değilse null: önizleme henüz çağrılmaz. */
+function onizlemeAnahtari(t: TanimaSonucu, b: OnizlemeBaglami): string | null {
   if (!t.yukleme) return null;
+  if (fiyatTipi(t)) {
+    const calisma = gerekir(t, "calisma");
+    if (calisma && (b.senaryoId === null || b.calismaKilitli)) return null;
+    if (gerekir(t, "neden") && b.neden === "") return null;
+    const tarihli = gerekir(t, "gecerlilik_basi");
+    if (tarihli && !TARIH_BICIMI.test(b.tarih)) return null;
+    return `fiyat:${calisma ? b.senaryoId : ""}:${tarihli ? b.tarih : ""}`;
+  }
   if (t.yukleme.tip === "smm_recete") return "recete";
-  return donemId === null ? null : `donem:${donemId}`;
+  return b.donemId === null ? null : `donem:${b.donemId}`;
 }
 
 function receteOzeti(o: SmmAnaReceteOnizleme): YuklemeOzetiT {
@@ -117,7 +158,24 @@ export default function SmmDosyaYukle() {
   const veriOnizle = useSmmVeriOnizle(donemId).mutateAsync;
   const receteYukle = useSmmReceteYukle().mutateAsync;
   const veriYukle = useSmmVeriYukle(donemId).mutateAsync;
-  const { kilitli: yazmaKilitli, neden: kilitNedeni } = useSmmYazmaKilidi();
+
+  // Fiyat Çalışması dosyaları: seçili çalışma uygulamanın her yerindeki kaynaktan (?senaryo= / son seçim) gelir.
+  const { senaryoId, senaryo, senaryolar, kilitli: calismaKilitli, sec: calismaSec } = useSenaryo();
+  const calismaAdi = senaryo ? `${senaryo.sezon_ad} · ${senaryo.ad}` : null;
+  const { onizle: fiyatOnizle, yukle: fiyatYukle } = useFiyatYukleme(senaryoId);
+
+  // Tek düzenleme kilidi (sekme genelinde); hangi dosyayı kimin yükleyebileceği role göre satır satır belirlenir.
+  const { girisZorunlu, rol } = useOturum();
+  const smmYazabilir = useSmmYazabilir();
+  const yazmaKilitli = !useDuzenlemeKilidi("malzeme").acik;
+  const kilitNedeni = yazmaKilitli ? DUZENLEME_KILITLI_METNI : undefined;
+  const smmAlani = useLocation().pathname.startsWith("/smm");
+
+  const kimlik = useId();
+  const bugun = useMemo(() => bugunIso(), []);
+  const [ortakNeden, setOrtakNeden] = useState("");
+  const [nedenler, setNedenler] = useState<Record<number, string>>({});
+  const [tarihler, setTarihler] = useState<Record<number, string>>({});
 
   const girdi = useRef<HTMLInputElement>(null);
   const sayac = useRef(0);
@@ -133,15 +191,32 @@ export default function SmmDosyaYukle() {
   const [calisiyor, setCalisiyor] = useState(false);
   const [soru, setSoru] = useState<Soru | null>(null);
 
-  // Buradan yüklenebilen her dosya için ilgili ekranın önizleme ucu kendiliğinden çağrılır; dönem değişince aylık kaynaklar yeniden.
+  // Her dosyanın girdileri: neden (satırda yazılmadıysa sayfadaki ortak neden), geçerlilik tarihi (varsayılan bugün) ve önizleme hedefi.
+  const girdiler = useMemo(
+    () =>
+      new Map(
+        satirlar.map((s) => {
+          const neden = (nedenler[s.id] ?? ortakNeden).trim();
+          const tarih = tarihler[s.id] ?? bugun;
+          return [s.id, { neden, tarih, anahtar: onizlemeAnahtari(s.t, { donemId, senaryoId, calismaKilitli, neden, tarih }) }] as const;
+        }),
+      ),
+    [satirlar, nedenler, ortakNeden, tarihler, bugun, donemId, senaryoId, calismaKilitli],
+  );
+
+  // Buradan yüklenebilen her dosya için ilgili ekranın önizleme ucu, gerekenler hazır olunca kendiliğinden çağrılır;
+  // dönem (aylık kaynaklar), çalışma ya da geçerlilik tarihi (Fiyat Çalışması dosyaları) değişince yeniden.
   useEffect(() => {
     for (const s of satirlar) {
       const y = s.t.yukleme;
-      const anahtar = onizlemeAnahtari(s.t, donemId);
-      if (!y || !anahtar || baslatilan.current.get(s.id) === anahtar || sonuclar[s.id]?.durum === "yuklendi") continue;
+      const g = girdiler.get(s.id);
+      const anahtar = g?.anahtar;
+      if (!y || !g || !anahtar || baslatilan.current.get(s.id) === anahtar || sonuclar[s.id]?.durum === "yuklendi") continue;
       baslatilan.current.set(s.id, anahtar);
-      const istek: Promise<Onizleme> =
-        y.tip === "smm_recete"
+      const ft = fiyatTipi(s.t);
+      const istek: Promise<Onizleme> = ft
+        ? fiyatOnizle(ft, { dosya: s.dosya, senaryo: senaryoId, tarih: g.tarih }).then((fiyat) => ({ anahtar, fiyat }))
+        : y.tip === "smm_recete"
           ? receteOnizle(s.dosya).then((recete) => ({ anahtar, recete }))
           : veriOnizle({ kaynak: y.kaynak ?? "", dosya: s.dosya }).then((veri) => ({ anahtar, veri }));
       void istek
@@ -150,7 +225,7 @@ export default function SmmDosyaYukle() {
           if (baslatilan.current.get(s.id) === anahtar) setOnizlemeler((m) => ({ ...m, [s.id]: o }));
         });
     }
-  }, [satirlar, donemId, sonuclar, receteOnizle, veriOnizle]);
+  }, [satirlar, girdiler, senaryoId, sonuclar, receteOnizle, veriOnizle, fiyatOnizle]);
 
   function dosyalariEkle(liste: File[]) {
     if (liste.length === 0) return;
@@ -184,19 +259,31 @@ export default function SmmDosyaYukle() {
   const yuklendi = (id: number) => sonuclar[id]?.durum === "yuklendi";
   const gecerliOnizleme = (s: Satir): Onizleme | null => {
     const o = onizlemeler[s.id];
-    return o && o.anahtar === onizlemeAnahtari(s.t, donemId) ? o : null;
+    return o && o.anahtar === girdiler.get(s.id)?.anahtar ? o : null;
   };
 
-  // Aynı yere (aynı aylık kaynak ya da reçeteler) düşen, henüz yüklenmemiş dosyalar.
+  // Aynı yere (aynı aylık kaynak, reçeteler ya da aynı çalışmanın aynı verisi) düşen, henüz yüklenmemiş dosyalar.
   const hedefSayisi = new Map<string, number>();
   for (const s of satirlar) {
-    const h = hedefAnahtari(s.t);
+    const h = hedefAnahtari(s.t, senaryoId);
     if (h && !yuklendi(s.id)) hedefSayisi.set(h, (hedefSayisi.get(h) ?? 0) + 1);
   }
-  const cakisir = (s: Satir) => !yuklendi(s.id) && (hedefSayisi.get(hedefAnahtari(s.t) ?? "") ?? 0) > 1;
+  const cakisir = (s: Satir) => !yuklendi(s.id) && (hedefSayisi.get(hedefAnahtari(s.t, senaryoId) ?? "") ?? 0) > 1;
   const cakismaVar = satirlar.some(cakisir);
   const donemGerekir = (s: Satir) => s.t.yukleme?.tip === "smm_kaynak" || s.t.gereken.includes("donem");
   const donemIsteyenVar = satirlar.some((s) => donemGerekir(s) && !yuklendi(s.id));
+  const calismaGerekir = (s: Satir) => gerekir(s.t, "calisma");
+  // Liste fiyatları çalışma gerektirmez ama bölenler seçili çalışmadan yazılır: seçim onda da görünür.
+  const calismaIsteyenVar = satirlar.some((s) => (calismaGerekir(s) || fiyatTipi(s.t) === "liste_fiyatlari") && !yuklendi(s.id));
+  const nedenIsteyenVar = satirlar.some((s) => gerekir(s.t, "neden") && !yuklendi(s.id));
+  const fiyatDosyasiVar = satirlar.some((s) => fiyatTipi(s.t) !== null);
+  const nedenEksik = (s: Satir) => gerekir(s.t, "neden") && (girdiler.get(s.id)?.neden ?? "") === "";
+  const tarihEksik = (s: Satir) => gerekir(s.t, "gecerlilik_basi") && !TARIH_BICIMI.test(girdiler.get(s.id)?.tarih ?? "");
+  /** Oturumdaki rol bu dosyanın yazdığı alana yazabilir mi (SMM: Genel Direktör ve Muhasebe; malzeme fiyatı: satın alma da). */
+  const yetkili = (s: Satir) => {
+    const ft = fiyatTipi(s.t);
+    return ft ? alanaYazabilir(girisZorunlu, rol, FIYAT_YAZMA_ALANI[ft]) : smmYazabilir;
+  };
 
   /** Satırın durumu: rozet ve "Hepsini yükle"ye girip girmeyeceği. */
   function durum(s: Satir): { etiket: string; ton: Ton; hazir: boolean; okunuyor?: boolean } {
@@ -205,15 +292,22 @@ export default function SmmDosyaYukle() {
     if (sonuc?.durum === "yukleniyor") return { etiket: "Yükleniyor…", ton: "gri", hazir: false };
     if (!s.t.taninan) return { etiket: "Tanınmadı", ton: "kirmizi", hazir: false };
     if (!s.t.yukleme) return { etiket: "Kendi ekranından yüklenir", ton: "gri", hazir: false };
+    if (!yetkili(s)) return { etiket: "Yetkiniz yok", ton: "gri", hazir: false };
     if (cakisir(s)) return { etiket: "Aynı yere iki dosya", ton: "kirmizi", hazir: false };
     if (donemGerekir(s) && donemId === null) return { etiket: "Seçim gerekiyor", ton: "sari", hazir: false };
     if (donemGerekir(s) && donemKilitli) return { etiket: "Dönem kapalı", ton: "kirmizi", hazir: false };
+    if (calismaGerekir(s) && senaryoId === null) return { etiket: "Seçim gerekiyor", ton: "sari", hazir: false };
+    if (calismaGerekir(s) && calismaKilitli) return { etiket: "Çalışma kilitli", ton: "kirmizi", hazir: false };
+    if (nedenEksik(s) || tarihEksik(s)) return { etiket: "Seçim gerekiyor", ton: "sari", hazir: false };
     const o = gecerliOnizleme(s);
     if (!o) return { etiket: "Okunuyor…", ton: "gri", hazir: false, okunuyor: true };
     if (o.hata) return { etiket: "Okunamadı", ton: "kirmizi", hazir: false };
-    const yazilacak = o.recete ? o.recete.satir_sayisi : (o.veri?.dosyadaki ?? 0);
+    // Sunucu tek hatalı satırda dosyanın tamamını reddeder (satış geçmişi, liste fiyatları, stokta kalan, satın alma): hazır sayılmaz.
+    if (o.fiyat && o.fiyat.engelleyen > 0) return { etiket: `${o.fiyat.engelleyen} sorunlu satır`, ton: "kirmizi", hazir: false };
+    if (o.fiyat && o.fiyat.yazilacak === 0) return { etiket: "Yazılacak değişiklik yok", ton: "gri", hazir: false };
+    const yazilacak = o.fiyat ? o.fiyat.yazilacak : o.recete ? o.recete.satir_sayisi : (o.veri?.dosyadaki ?? 0);
     if (yazilacak === 0) return { etiket: "Yüklenecek satır yok", ton: "kirmizi", hazir: false };
-    const sorunlu = (o.recete?.sorunlu ?? o.veri?.sorunlu ?? []).length;
+    const sorunlu = (o.fiyat?.ozet.sorunlu ?? o.recete?.sorunlu ?? o.veri?.sorunlu ?? []).length;
     if (sonuc?.durum === "hata") return { etiket: "Yüklenemedi", ton: "kirmizi", hazir: true };
     if (sonuc?.durum === "vazgecildi") return { etiket: "Vazgeçildi", ton: "sari", hazir: true };
     if (sorunlu > 0) return { etiket: `${sorunlu} sorunlu satır`, ton: "sari", hazir: true };
@@ -236,6 +330,12 @@ export default function SmmDosyaYukle() {
   }
 
   async function gonder(s: Satir, o: Onizleme, onay: boolean): Promise<Sonuc> {
+    const ft = fiyatTipi(s.t);
+    if (ft) {
+      const g = girdiler.get(s.id);
+      const r = await fiyatYukle(ft, { dosya: s.dosya, senaryo: senaryoId, tarih: g?.tarih ?? bugun, neden: g?.neden ?? "", onay });
+      return { durum: "yuklendi", metin: r.metin, ozet: null, uyarilar: r.uyarilar };
+    }
     if (s.t.yukleme?.tip === "smm_recete") {
       const r = await receteYukle({ dosya: s.dosya, onay });
       return { durum: "yuklendi", metin: `${r.urun_sayisi} ürün, ${r.satir_sayisi} satır`, ozet: null };
@@ -274,7 +374,7 @@ export default function SmmDosyaYukle() {
           else yaz({ durum: "vazgecildi" });
         }
       } catch (e) {
-        yaz({ durum: "hata", mesaj: hataMetni(e) });
+        yaz({ durum: "hata", mesaj: hataMetni(e), satirHatalari: satirHatalari(e) });
       }
     }
     setCalisiyor(false);
@@ -288,14 +388,36 @@ export default function SmmDosyaYukle() {
         baslik="Dosya Yükle"
         altBaslik="Aylık Excel'leri birlikte bırakın. Uygulama her dosyayı içeriğinden tanır, nereye gideceğini gösterir ve önizler; siz onaylayınca yükler."
         eylemler={
-          secim.liste.length > 0 ? (
+          secim.liste.length > 0 || (calismaIsteyenVar && senaryolar.length > 0) ? (
             <fieldset disabled={calisiyor} className="contents">
-              <DonemSecici secim={{ ...secim, donemId }} />
+              {secim.liste.length > 0 && <DonemSecici secim={{ ...secim, donemId }} />}
+              {calismaIsteyenVar && senaryolar.length > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Çalışma</span>
+                  <select
+                    aria-label="Çalışma"
+                    className={cn(SECIM_SINIFI, "max-w-72 truncate")}
+                    value={senaryoId ?? ""}
+                    onChange={(e) => calismaSec(Number(e.target.value))}
+                  >
+                    {senaryolar.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {senaryoEtiketi(x)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </fieldset>
           ) : undefined
         }
       />
-      <SmmDuzenlemeKilidi donemKilitli={donemKilitli && donemIsteyenVar} />
+      {/* Maliyet Muhasebesi'ne yazamayan rol (satın alma) Fiyat Çalışması alanından açtıysa malzeme alanının kilidini kullanır. */}
+      {smmYazabilir || smmAlani ? (
+        <SmmDuzenlemeKilidi donemKilitli={donemKilitli && donemIsteyenVar} />
+      ) : (
+        <DuzenlemeKilidi senaryosuz alan="malzeme" />
+      )}
       {hataMetniVarsa(secim.donemler.error) && (
         <p role="alert" className="text-sm text-destructive">
           Dönemler okunamadı: {hataMetniVarsa(secim.donemler.error)}
@@ -379,14 +501,38 @@ export default function SmmDosyaYukle() {
               Aynı yere iki dosya var; birini çıkarın. Çıkarılana kadar yükleme yapılmaz.
             </p>
           )}
+          {nedenIsteyenVar && (
+            <div className="flex flex-col gap-1 rounded-2xl border bg-card p-4 shadow-xs">
+              <label htmlFor={`${kimlik}-neden`} className="text-sm font-medium">
+                Değişiklik nedeni
+              </label>
+              <Girdi
+                id={`${kimlik}-neden`}
+                className="max-w-xl"
+                value={ortakNeden}
+                maxLength={300}
+                disabled={calisiyor}
+                placeholder="Örn. Aralık ayı fiyat güncellemesi"
+                aria-describedby={`${kimlik}-neden-aciklama`}
+                onChange={(e) => setOrtakNeden(e.target.value)}
+              />
+              <p id={`${kimlik}-neden-aciklama`} className="text-xs text-muted-foreground">
+                Bir kez yazın: neden isteyen tüm dosyalara uygulanır ve Değişiklik Günlüğü'ne yazılır. Dosyanın satırında ayrıca
+                değiştirebilirsiniz.
+              </p>
+            </div>
+          )}
           <ul aria-label="Bırakılan dosyalar" className="flex flex-col gap-3">
             {satirlar.map((s) => {
               const d = durumlar.get(s.id)!;
               const t = s.t;
               const o = gecerliOnizleme(s);
               const sonuc = sonuclar[s.id];
-              const ozet = o?.recete ? receteOzeti(o.recete) : (o?.veri ?? null);
+              const ft = fiyatTipi(t);
+              const ozet = o?.fiyat ? o.fiyat.ozet : o?.recete ? receteOzeti(o.recete) : (o?.veri ?? null);
               const uyarilar = ozet?.uyarilar ?? [];
+              const engel = o?.fiyat?.engelleyen ?? 0;
+              const bekliyor = Boolean(t.yukleme) && !yuklendi(s.id);
               const yol = ekranYolu(t.ekran, donemId);
               return (
                 <li key={s.id} aria-label={s.dosya.name} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
@@ -417,6 +563,7 @@ export default function SmmDosyaYukle() {
                         <dd>
                           {t.ekran_adi ?? "—"}
                           {donemGerekir(s) && secili && <span className="text-muted-foreground"> · {secili.ad}</span>}
+                          {calismaGerekir(s) && calismaAdi && <span className="text-muted-foreground"> · {calismaAdi}</span>}
                           {yol && (
                             <>
                               {" · "}
@@ -487,6 +634,59 @@ export default function SmmDosyaYukle() {
                     </p>
                   )}
 
+                  {bekliyor && (gerekir(t, "gecerlilik_basi") || gerekir(t, "neden")) && (
+                    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                      {gerekir(t, "gecerlilik_basi") && (
+                        <label className="flex flex-col gap-1 text-sm">
+                          <span className="font-medium">Geçerlilik tarihi</span>
+                          <Girdi
+                            type="date"
+                            className="w-44"
+                            aria-label={`Geçerlilik tarihi — ${s.dosya.name}`}
+                            aria-invalid={tarihEksik(s)}
+                            disabled={calisiyor}
+                            value={tarihler[s.id] ?? bugun}
+                            onChange={(e) => setTarihler((m) => ({ ...m, [s.id]: e.target.value }))}
+                          />
+                          {tarihEksik(s) && <span className="text-destructive">Geçerlilik tarihini seçin.</span>}
+                        </label>
+                      )}
+                      {gerekir(t, "neden") && (
+                        <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
+                          <span className="font-medium">Değişiklik nedeni (bu dosya)</span>
+                          <Girdi
+                            className="max-w-xl"
+                            aria-label={`Değişiklik nedeni — ${s.dosya.name}`}
+                            aria-invalid={nedenEksik(s)}
+                            maxLength={300}
+                            disabled={calisiyor}
+                            value={nedenler[s.id] ?? ortakNeden}
+                            onChange={(e) => setNedenler((m) => ({ ...m, [s.id]: e.target.value }))}
+                          />
+                          {nedenEksik(s) && (
+                            <span className="text-destructive">Değişiklik nedenini yazın (buraya ya da sayfanın üstündeki alana).</span>
+                          )}
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {bekliyor && !yetkili(s) && <p className="text-sm">Bu dosyayı yüklemek için rolünüzün yetkisi yok.</p>}
+                  {bekliyor && calismaGerekir(s) && senaryoId === null && (
+                    <p className="text-sm">
+                      Önce bir çalışma açın: bu dosya bir Fiyat Çalışması'na yüklenir.{" "}
+                      <Link to="/genel-bakis" className={BAGLANTI}>
+                        Genel Bakış
+                      </Link>
+                    </p>
+                  )}
+                  {bekliyor && calismaGerekir(s) && calismaKilitli && (
+                    <p className="text-sm text-destructive">
+                      {calismaAdi} kilitli (onaylı); bu çalışmaya yüklenemez. Başka bir çalışma seçin.
+                    </p>
+                  )}
+                  {bekliyor && ft === "liste_fiyatlari" && calismaAdi && (
+                    <p className="text-sm text-muted-foreground">Satırlara seçili çalışmanın bugünkü bölenleri yazılır: {calismaAdi}.</p>
+                  )}
                   {cakisir(s) && (
                     <p className="text-sm text-destructive">Aynı yere iki dosya var; birini çıkarın. İkisi de yüklenmeyecek.</p>
                   )}
@@ -521,6 +721,19 @@ export default function SmmDosyaYukle() {
                           ))}
                         </ul>
                       )}
+                      {o?.fiyat && o.fiyat.notlar.length > 0 && (
+                        <ul aria-label="Önizleme notları" className="list-disc rounded-md border border-dashed py-2 pr-3 pl-8 text-sm">
+                          {o.fiyat.notlar.map((n, i) => (
+                            <li key={i}>{n}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {engel > 0 && (
+                        <p role="alert" className="text-sm text-destructive">
+                          Dosyada {engel} hatalı satır var. Tek hatalı satırda dosyanın tamamı reddedilir; satırları düzeltip dosyayı
+                          yeniden bırakın. Hatalı satırlar aşağıdaki önizlemede.
+                        </p>
+                      )}
                       {o?.recete?.kapsam === "kismi" && (
                         <p className="rounded-md border border-dashed px-3 py-2 text-sm">
                           Yalnız dosyadaki {o.recete.urun_sayisi} ürün güncellenecek; diğer reçetelere dokunulmaz.
@@ -535,15 +748,17 @@ export default function SmmDosyaYukle() {
                           onSec={(x) => setMasraflar((m) => ({ ...m, [s.id]: x }))}
                         />
                       )}
-                      <details className="rounded-xl border border-dashed bg-muted/30 px-3 py-2">
+                      <details open={engel > 0} className="rounded-xl border border-dashed bg-muted/30 px-3 py-2">
                         <summary className="cursor-pointer text-sm font-medium text-primary">
                           Önizleme ayrıntısı
                           <span className="ml-2 font-normal text-muted-foreground">
-                            {o?.recete
-                              ? `${o.recete.urun_sayisi} ürün, ${o.recete.satir_sayisi} satır; mevcut ${o.recete.mevcut_urun} ürün`
-                              : o?.veri
-                                ? `${o.veri.bicim_ad ? `${o.veri.bicim_ad}. ` : ""}Dosyada ${o.veri.dosyadaki} kayıt; dönemde şu an ${o.veri.mevcut}`
-                                : ""}
+                            {o?.fiyat
+                              ? o.fiyat.ayrinti
+                              : o?.recete
+                                ? `${o.recete.urun_sayisi} ürün, ${o.recete.satir_sayisi} satır; mevcut ${o.recete.mevcut_urun} ürün`
+                                : o?.veri
+                                  ? `${o.veri.bicim_ad ? `${o.veri.bicim_ad}. ` : ""}Dosyada ${o.veri.dosyadaki} kayıt; dönemde şu an ${o.veri.mevcut}`
+                                  : ""}
                           </span>
                         </summary>
                         <div className="mt-3 flex flex-col gap-2">
@@ -567,12 +782,34 @@ export default function SmmDosyaYukle() {
                       {sonuc.ozet && (sonuc.ozet.sorunlu.length > 0 || sonuc.ozet.uyarilar.length > 0) && (
                         <YuklemeOzetiKutusu ozet={sonuc.ozet} baslik={`${s.dosya.name} — yazılmayan satırlar`} />
                       )}
+                      {(sonuc.uyarilar ?? []).length > 0 && (
+                        <ul
+                          aria-label="Yükleme uyarıları"
+                          className="list-disc rounded-md bg-amber-50 py-2 pr-3 pl-8 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                        >
+                          {(sonuc.uyarilar ?? []).map((u, i) => (
+                            <li key={i}>{u}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
                   {sonuc?.durum === "hata" && (
-                    <p role="alert" className="text-sm text-destructive">
-                      Yüklenemedi: {sonuc.mesaj}
-                    </p>
+                    <div role="alert" className="flex flex-col gap-1 text-sm text-destructive">
+                      <p>Yüklenemedi: {sonuc.mesaj}</p>
+                      {(sonuc.satirHatalari ?? []).length > 0 && (
+                        <>
+                          <p className="font-medium">Dosyada hatalı satırlar var; hiçbir satır yazılmadı.</p>
+                          <ul aria-label="Hatalı satırlar" className="max-h-48 list-disc overflow-auto pl-5">
+                            {(sonuc.satirHatalari ?? []).map((h, i) => (
+                              <li key={`${h.satir_no}-${i}`}>
+                                Satır {h.satir_no}: {h.mesaj}
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
                   )}
                   {sonuc?.durum === "vazgecildi" && (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -614,13 +851,20 @@ export default function SmmDosyaYukle() {
               <li key={s.id}>
                 <b className="break-all">{s.dosya.name}</b> → {s.t.ekran_adi}
                 {donemGerekir(s) && secili ? ` · ${secili.ad}` : ""}
+                {calismaGerekir(s) && calismaAdi ? ` · ${calismaAdi}` : ""}
               </li>
             ))}
           </ul>
           <p className="text-muted-foreground">
-            Dosyalar sırayla yüklenir; her biri ilgili verinin yerine geçer (ayrıntı dosyanın önizlemesinde). Son yükleme, ilgili ekrandaki
-            "Geri al" ile geri alınabilir.
+            Dosyalar sırayla yüklenir. Aylık kaynaklar o kaynağın dönemdeki verisinin yerine geçer; ürün ağacı raporu yalnız dosyadaki
+            ürünleri günceller (ayrıntı dosyanın önizlemesinde). Son yükleme, ilgili ekrandaki "Geri al" ile geri alınabilir.
           </p>
+          {fiyatDosyasiVar && (
+            <p className="text-muted-foreground">
+              Fiyat Çalışması dosyaları seçili çalışmaya yazılır ve yazdığınız nedenle Değişiklik Günlüğü'ne kaydedilir; satış geçmişi
+              mevcut kayıtlara eklenir (aynı satırlar atlanır).
+            </p>
+          )}
         </OnayDiyalogu>
       )}
       {soru?.tur === "kayip" && (

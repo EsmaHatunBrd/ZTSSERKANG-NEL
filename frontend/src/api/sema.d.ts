@@ -1416,6 +1416,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aktarim/recete-agaci/onizle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recete Agaci Onizle
+         * @description Canias ürün ağacı dosyasından (TBLRESULT dökümü ya da BOMT05 raporu) satış mamullerinin ('03.') açılmış reçeteleri: seçili
+         *     çalışmanın aktif reçetesiyle durum (yeni_urun / recetesiz / ayni / farkli). Hiçbir şey yazılmaz.
+         */
+        post: operations["recete_agaci_onizle_api_v1_aktarim_recete_agaci_onizle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aktarim/recete-agaci/uygula": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recete Agaci Uygula
+         * @description Seçilen ürün kodları için yeni reçete versiyonu (eski versiyon geçmişte kalır); kartı olmayan ürünün kartı açılır. Kilitli
+         *     çalışmaya yazılmaz. Geri alma: `/aktarim/recete-agaci/son-yuklemeyi-geri-al` (ürün sayfası reçete aktarımıyla aynı yedek).
+         */
+        post: operations["recete_agaci_uygula_api_v1_aktarim_recete_agaci_uygula_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aktarim/recete-agaci/son-yukleme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ürün ağacından reçeteler: geri alınabilecek son yükleme */
+        get: operations["recete_son_yukleme_api_v1_aktarim_recete_agaci_son_yukleme_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aktarim/recete-agaci/son-yuklemeyi-geri-al": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ürün ağacından reçeteler: son yüklemeyi geri al */
+        post: operations["recete_geri_al_api_v1_aktarim_recete_agaci_son_yuklemeyi_geri_al_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/aktarim/uretim-adetleri/son-yukleme": {
         parameters: {
             query?: never;
@@ -3718,6 +3794,36 @@ export interface components {
              */
             ozet: components["schemas"]["YuklemeOzeti"];
         };
+        /** AktarimOnizleReceteAgaci */
+        AktarimOnizleReceteAgaci: {
+            /**
+             * Bicim
+             * @enum {string}
+             */
+            bicim: "tblresult" | "finallist";
+            /** Urunler */
+            urunler: components["schemas"]["ReceteAgaciUrunu"][];
+            /** Hatali */
+            hatali: components["schemas"]["ReceteAgaciHatasi"][];
+            sayilar: components["schemas"]["ReceteAgaciSayilari"];
+            /** Kartsiz Malzemeler */
+            kartsiz_malzemeler: string[];
+            ornek?: components["schemas"]["ReceteAgaciOrnegi"] | null;
+            ayrinti?: components["schemas"]["ReceteAgaciOrnegi"] | null;
+            /**
+             * @default {
+             *       "okunan": 0,
+             *       "yeni": 0,
+             *       "degisen": 0,
+             *       "ayni": 0,
+             *       "silinecek": 0,
+             *       "atlanan": 0,
+             *       "sorunlu": [],
+             *       "uyarilar": []
+             *     }
+             */
+            ozet: components["schemas"]["YuklemeOzeti"];
+        };
         /** AktarimOnizleSatinAlma */
         AktarimOnizleSatinAlma: {
             /** Yeni Malzeme */
@@ -3811,6 +3917,18 @@ export interface components {
             uygulanan: components["schemas"]["ReceteUygulanan"][];
             /** Yeni Urun */
             yeni_urun: number;
+        };
+        /** AktarimUygulaReceteAgaci */
+        AktarimUygulaReceteAgaci: {
+            /** Uygulanan */
+            uygulanan: components["schemas"]["ReceteAgaciUygulanan"][];
+            /** Yeni Urun */
+            yeni_urun: number;
+            /**
+             * Atlanan
+             * @default []
+             */
+            atlanan: string[];
         };
         /** AktarimUygulaSatinAlma */
         AktarimUygulaSatinAlma: {
@@ -4410,6 +4528,29 @@ export interface components {
         Body_onizle_api_v1_satis_gecmisi_onizle_post: {
             /** Dosya */
             dosya: string;
+        };
+        /** Body_recete_agaci_onizle_api_v1_aktarim_recete_agaci_onizle_post */
+        Body_recete_agaci_onizle_api_v1_aktarim_recete_agaci_onizle_post: {
+            /** Dosya */
+            dosya: string;
+            /** Senaryo */
+            senaryo: number;
+            /**
+             * Ayrinti
+             * @description Ürün kodu: verilirse o ürünün açılmış reçete satırları da döner
+             */
+            ayrinti?: string | null;
+        };
+        /** Body_recete_agaci_uygula_api_v1_aktarim_recete_agaci_uygula_post */
+        Body_recete_agaci_uygula_api_v1_aktarim_recete_agaci_uygula_post: {
+            /** Dosya */
+            dosya: string;
+            /** Senaryo */
+            senaryo: number;
+            /** Neden */
+            neden: string;
+            /** Urunler */
+            urunler: string[];
         };
         /** Body_recete_onizle_api_v1_aktarim_recete_onizle_post */
         Body_recete_onizle_api_v1_aktarim_recete_onizle_post: {
@@ -6655,6 +6796,105 @@ export interface components {
             havuz: string;
             /** Toplam */
             toplam: string;
+        };
+        /** ReceteAgaciHatasi */
+        ReceteAgaciHatasi: {
+            /** Kod */
+            kod: string;
+            /** Ad */
+            ad: string;
+            /** Mesaj */
+            mesaj: string;
+        };
+        /** ReceteAgaciOrnegi */
+        ReceteAgaciOrnegi: {
+            /** Kod */
+            kod: string;
+            /** Ad */
+            ad: string;
+            /** Satirlar */
+            satirlar: components["schemas"]["ReceteAgaciSatiri"][];
+        };
+        /**
+         * ReceteAgaciSatiri
+         * @description Açılmış (patlatılmış) reçete satırı. miktar: mamulün 1 birimi başına net miktar; fire_override: motor fire oranı (f ÷ (1 + f)).
+         */
+        ReceteAgaciSatiri: {
+            /** Seviye */
+            seviye: number;
+            /** Malzeme Kodu */
+            malzeme_kodu: string;
+            /** Ad */
+            ad: string;
+            /** Miktar */
+            miktar: string;
+            /** Birim */
+            birim?: string | null;
+            /** Fire Override */
+            fire_override: string;
+            /**
+             * Dugum Tipi
+             * @enum {string}
+             */
+            dugum_tipi: "yaprak" | "ara_mamul";
+        };
+        /** ReceteAgaciSayilari */
+        ReceteAgaciSayilari: {
+            /** Urun */
+            urun: number;
+            /** Yeni Urun */
+            yeni_urun: number;
+            /** Recetesiz */
+            recetesiz: number;
+            /** Ayni */
+            ayni: number;
+            /** Farkli */
+            farkli: number;
+            /** Sorunlu */
+            sorunlu: number;
+            /** Yari Mamulsuz */
+            yari_mamulsuz: number;
+            /** Cok Yari Mamullu */
+            cok_yari_mamullu: number;
+            /** Kartsiz Malzeme */
+            kartsiz_malzeme: number;
+            /** Dosyadaki Urun Agaci */
+            dosyadaki_urun_agaci: number;
+        };
+        /** ReceteAgaciUrunu */
+        ReceteAgaciUrunu: {
+            /** Kod */
+            kod: string;
+            /** Ad */
+            ad: string;
+            /**
+             * Durum
+             * @enum {string}
+             */
+            durum: "yeni_urun" | "recetesiz" | "ayni" | "farkli";
+            /** Satir Sayisi */
+            satir_sayisi: number;
+            /** Secili */
+            secili: boolean;
+            /** Kartsiz Malzeme */
+            kartsiz_malzeme: number;
+            /** Yari Mamuller */
+            yari_mamuller: string[];
+            /** Yari Mamul Kodu */
+            yari_mamul_kodu?: string | null;
+            /** Alternatif */
+            alternatif: string;
+            /** Mevcut Satir Sayisi */
+            mevcut_satir_sayisi?: number | null;
+        };
+        /** ReceteAgaciUygulanan */
+        ReceteAgaciUygulanan: {
+            /** Kod */
+            kod: string;
+            /** Versiyon */
+            versiyon: number;
+            /** Yeni Urun */
+            yeni_urun: boolean;
         };
         /** ReceteAktarimHatasi */
         ReceteAktarimHatasi: {
@@ -10440,7 +10680,7 @@ export interface components {
              * Tip
              * @enum {string}
              */
-            tip: "smm_recete" | "smm_kaynak";
+            tip: "smm_recete" | "smm_kaynak" | "satin_alma" | "fiyat_listesi" | "uretim_adetleri" | "stokta_kalan" | "satis_gecmisi" | "liste_fiyatlari";
             /** Kaynak */
             kaynak?: string | null;
         };
@@ -14651,6 +14891,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AktarimUygulaRecete"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    recete_agaci_onizle_api_v1_aktarim_recete_agaci_onizle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_recete_agaci_onizle_api_v1_aktarim_recete_agaci_onizle_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AktarimOnizleReceteAgaci"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    recete_agaci_uygula_api_v1_aktarim_recete_agaci_uygula_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kullanici"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_recete_agaci_uygula_api_v1_aktarim_recete_agaci_uygula_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AktarimUygulaReceteAgaci"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    recete_son_yukleme_api_v1_aktarim_recete_agaci_son_yukleme_get: {
+        parameters: {
+            query: {
+                senaryo: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SonYuklemeYaniti"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    recete_geri_al_api_v1_aktarim_recete_agaci_son_yuklemeyi_geri_al_post: {
+        parameters: {
+            query: {
+                senaryo: number;
+            };
+            header?: {
+                "x-kullanici"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeriAlSonucu"];
                 };
             };
             /** @description Not Found */

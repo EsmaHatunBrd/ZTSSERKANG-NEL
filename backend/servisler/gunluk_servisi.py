@@ -44,13 +44,15 @@ _ISLEM_ETIKET = {"guncelle": "güncellendi", "olustur": "oluşturuldu", "ekle": 
                  "sure_guncelle": "üretim süresi değişti", "sure_sil": "üretim süresi silindi",
                  "veri_yukle": "veri yüklendi", "kalem_guncelle": "stok kalemi düzeltildi", "ayar_guncelle": "finansman / gider tutarı değişti",
                  "sifre_degistir": "kendi şifresini değiştirdi", "sifre_sifirla": "şifresi sıfırlandı",
-                 "devir_yenile": "açılış devri yenilendi", "dosyadan_aktar": "dosyadan aktarıldı", "musavir_sablonu": "müşavir Excel'i yüklendi",
+                 "devir_yenile": "açılış devri yenilendi", "dosyadan_aktar": "dosyadan aktarıldı",
+                 "agactan_aktar": "reçeteleri Canias ürün ağacından aktarıldı", "musavir_sablonu": "müşavir Excel'i yüklendi",
                  "yukleme_geri_al": "yüklemesi geri alındı", "geri_al": "geri alındı", "geri_al_sil": "geri alındı, kayıt silindi",
                  "geri_al_pasif": "geri alındı, pasifleştirildi", "geri_al_tamamla": "tam Excel yüklemesi geri alındı",
                  "yeniden_adlandir": "yeniden adlandırıldı", "marka_turet": "markası Excel'den dolduruldu"}
 # Fire kuralı kapsamı ve Recete.kaynak değerlerinin okunur adları
 _FIRE_KAPSAM = {"tip": "Tip", "grup": "Grup", "malzeme": "Malzeme"}
-_RECETE_KAYNAK = {"elle": "elle", "ekran": "ekrandan", "import": "Excel aktarımı", "kopya": "kopyalandı", "dosya": "dosyadan aktarıldı"}
+_RECETE_KAYNAK = {"elle": "elle", "ekran": "ekrandan", "import": "Excel aktarımı", "kopya": "kopyalandı", "dosya": "dosyadan aktarıldı",
+                  "canias": "Canias ürün ağacından"}
 # Veritabanı tablolarının okunur adları (silinen kayıt sayıları: {"recete": 3, "malzeme_fiyati": 5} -> "Reçete 3, Malzeme fiyatı 5")
 _VERI_TABLOSU = {"recete": "Reçete", "recete_satiri": "Reçete satırı", "malzeme_fiyati": "Malzeme fiyatı", "parametre_degeri": "Parametre değeri",
                  "gider_havuzu": "Gider havuzu", "dagitim_anahtari": "Dağıtım anahtarı", "ambalaj_sinifi": "Ambalaj sınıfı",

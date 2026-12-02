@@ -19,7 +19,7 @@ class TanimaSecenegi(BaseModel):
 
 
 class YuklemeTarifi(BaseModel):
-    tip: Literal["smm_recete", "smm_kaynak"]
+    tip: Literal["smm_recete", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"]
     kaynak: str | None = None   # smm_kaynak: alim, satis, iade, uretim, sayim, sahit, gider_mizan, stok_mizan
 
 
@@ -34,7 +34,7 @@ class TanimaSonucu(BaseModel):
     ekran_adi: str | None = None      # "Maliyet Muhasebesi › Veri Girişi › Alımlar"
     kaynak: str | None = None
     yukleme: YuklemeTarifi | None = None   # doluysa dosya bu sayfadan yüklenebilir; boşsa `ekran`a yönlendirilir
-    gereken: list[str] = []           # yüklemek için seçilmesi gerekenler: "donem"
+    gereken: list[str] = []           # yüklemek için seçilmesi / girilmesi gerekenler: "donem", "calisma", "gecerlilik_basi", "neden"
     notlar: list[str] = []
     secenekler: list[TanimaSecenegi] = []   # dosyanın gidebileceği diğer yerler
     neden: str | None = None          # tanınmadıysa neden

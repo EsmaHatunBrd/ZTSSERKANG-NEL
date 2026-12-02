@@ -115,6 +115,14 @@ export const MENU_GRUPLARI: MenuGrubu[] = [
         aciklama: "Fiyat, parametre, gider, üretim bilgisini tek tek gir",
       },
       { yol: "/recete-aktar", etiket: "Veri Aktar", son: false, simge: FileSpreadsheet, aciklama: "Excel'den toplu yükle" },
+      // Maliyet Muhasebesi'ndeki "Dosya Yükle" ile aynı sayfa; /smm ile başlamayan adres sayesinde bu alanın menüsü görünür kalır.
+      {
+        yol: "/dosya-yukle",
+        etiket: "Dosya Yükle",
+        son: false,
+        simge: FolderUp,
+        aciklama: "Excel'leri birlikte bırak; uygulama tanıyıp doğru yere yüklesin",
+      },
     ],
   },
   {

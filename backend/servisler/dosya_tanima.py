@@ -45,6 +45,12 @@ SABLON_HEDEFI = {
     "smm_sahit_numune": ("smm_kaynak", "smm_veri", "sahit"), "smm_gider_mizani": ("smm_kaynak", "smm_veri", "gider_mizan"),
     "smm_stok_mizani": ("smm_kaynak", "smm_veri", "stok_mizan"),
 }
+# Bu sayfadan (Dosya Yükle) yüklenebilen türler. Diğerleri tanınır ve kendi ekranına yönlendirilir: tüm kitaplar yeni çalışma / dönem
+# açar; gider dağıtım ve ürün reçetesi sabit hücre düzenindedir ve kendi onay akışları vardır.
+BURADAN = frozenset({"urun_agaci", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"})
+# tür -> yüklemek için kullanıcının seçmesi / girmesi gerekenler (arayüz bunları satırda ya da sayfanın üstünde sorar)
+GEREKEN = {"satin_alma": ("calisma", "gecerlilik_basi", "neden"), "fiyat_listesi": ("calisma", "gecerlilik_basi", "neden"),
+           "uretim_adetleri": ("calisma", "neden"), "stokta_kalan": ("calisma", "neden"), "satis_gecmisi": (), "liste_fiyatlari": ()}
 FIYAT_KITABI_SAYFALARI = ("S.ALMA BF", "Gider Dağıtım", "Üretim Adetleri")
 SMM_KITABI_SAYFALARI = ("DBS", "HM-YM ALIŞ SATIŞ", "DSS", "TABLO")
 
@@ -57,9 +63,13 @@ def _sonuc(dosya: str, tur: str, ad: str, ekran: str, *, kaynak: str | None = No
         ekran_adi = f"{ekran_adi} › {KAYNAKLAR[kaynak]['ad']}"
     yukleme = None
     if buradan:   # bu sayfadan yüklenebilenler: arayüz mevcut uçları bu tarife göre çağırır
-        yukleme = {"tip": "smm_recete", "kaynak": None} if tur == "urun_agaci" else {"tip": "smm_kaynak", "kaynak": kaynak}
+        tip = {"urun_agaci": "smm_recete", "smm_kaynak": "smm_kaynak"}.get(tur, tur)   # Fiyat Çalışması türlerinde tip = tür
+        yukleme = {"tip": tip, "kaynak": kaynak if tip == "smm_kaynak" else None}
+    gereken = []
+    if yukleme:
+        gereken = ["donem"] if yukleme["tip"] == "smm_kaynak" else list(GEREKEN.get(tur, ()))
     return {"dosya": dosya, "taninan": True, "tur": tur, "ad": ad, "bicim": bicim, "alan": alan, "ekran": ekran, "ekran_adi": ekran_adi,
-            "kaynak": kaynak, "yukleme": yukleme, "gereken": ["donem"] if yukleme and yukleme["tip"] == "smm_kaynak" else [],
+            "kaynak": kaynak, "yukleme": yukleme, "gereken": gereken,
             "notlar": list(notlar or []), "secenekler": list(secenekler or []), "neden": None, "sayfalar": [], "basliklar": []}
 
 
@@ -133,7 +143,7 @@ def _duz_tablo(dosya: str, wb) -> dict | None:
         kesin = adli[0] if len(adli) == 1 else (uyan[0] if len(uyan) == 1 else None)
         if kesin is not None:
             tur, ad, ekran, kaynak, tahminler, _ = kesin
-            return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=tur in ("urun_agaci", "smm_kaynak"), notlar=tahminler)
+            return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=tur in BURADAN, notlar=tahminler)
         # başlıklar birden çok türe uyuyor: hedef kendiliğinden seçilmez, kullanıcı ilgili ekrandan yükler
         tur, ad, ekran, kaynak, _, _ = uyan[0]
         return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=False,
@@ -169,7 +179,7 @@ def _tani(dosya: str, wb) -> dict:
     if kimlik and kimlik[0] in SABLON_HEDEFI:
         tur, ekran, kaynak = SABLON_HEDEFI[kimlik[0]]
         return _sonuc(dosya, tur, f"Şablon: {eo.SABLONLAR[kimlik[0]]}", ekran, kaynak=kaynak, bicim="sablon",
-                      buradan=tur in ("urun_agaci", "smm_kaynak"))
+                      buradan=tur in BURADAN)
     # 2) tüm kitaplar (sayfa adlarından): kendi ekranlarında yüklenir, yeni çalışma / dönem açarlar
     if _sayfa_var(wb, SMM_KITABI_SAYFALARI) >= 3:
         return _sonuc(dosya, "smm_kitabi", "Aylık SMM kitabı (tüm sayfalar)", "smm_donemler", bicim="kitap",
@@ -179,8 +189,8 @@ def _tani(dosya: str, wb) -> dict:
                       notlar=["Bu kitap malzeme, fiyat, gider, ürün ve reçeteleri birlikte yükler; Veri Aktar ekranından yüklenir."])
     # 3) Canias ürün ağacı raporu (BOMT05, seviyeli)
     if fl.taniyor_mu(wb):
-        return _sonuc(dosya, "urun_agaci", "Canias ürün ağacı raporu (BOMT05 / FINALLIST)", "smm_receteler", bicim="finallist", buradan=True,
-                      notlar=["Yalnız dosyadaki ürünlerin reçetesi güncellenir; diğer reçetelere dokunulmaz."])
+        # "yalnız dosyadaki ürünler güncellenir" bilgisi önizlemede sayısıyla birlikte gösterilir; burada tekrar edilmez
+        return _sonuc(dosya, "urun_agaci", "Canias ürün ağacı raporu (BOMT05 / FINALLIST)", "smm_receteler", bicim="finallist", buradan=True)
     # 4) Canias alım / satış / stok raporları
     r = co.tani(wb)
     if r is not None:

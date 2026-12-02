@@ -2,12 +2,13 @@
 Her yazan uçta `onay` (satır kaybı onayı) ve son yüklemeyi geri alma uçları (`.../son-yukleme`, `.../son-yuklemeyi-geri-al`) vardır."""
 from datetime import date
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from ..servisler import aktarim_servisi as ak, hesap_servisi as hs, recete_aktarim_servisi as ra
+from ..servisler import aktarim_servisi as ak, hesap_servisi as hs, recete_agaci_aktarim_servisi as rag, recete_aktarim_servisi as ra
 from ..servisler.donusum import decimal_str
 from .bagimliliklar import OturumDep, kullanici_ver
 from .import_ import _gecici, geri_al_uclari
-from .semalar import (AktarimOnizleGider, AktarimOnizleRecete, AktarimOnizleSatinAlma, AktarimOnizleUretim, AktarimUygulaGider,
-                      AktarimUygulaRecete, AktarimUygulaSatinAlma, AktarimUygulaUretim, HATA_404_409_422, HATA_404_422)
+from .semalar import (AktarimOnizleGider, AktarimOnizleRecete, AktarimOnizleReceteAgaci, AktarimOnizleSatinAlma, AktarimOnizleUretim,
+                      AktarimUygulaGider, AktarimUygulaRecete, AktarimUygulaReceteAgaci, AktarimUygulaSatinAlma, AktarimUygulaUretim,
+                      HATA_404_409_422, HATA_404_422)
 
 router = APIRouter(prefix="/aktarim", tags=["aktarim"])
 ONAY = Form(False, description="Satır kaybı onayı: dosya mevcut kayıtların yarısından azını içeriyorsa 409 sonrası true ile yeniden gönderin")
@@ -95,6 +96,33 @@ def recete_uygula(s: OturumDep, dosya: UploadFile = File(...), senaryo: int = Fo
     _kaynak_yaz(sen, dosya)
     return sonuc
 
+
+@router.post("/recete-agaci/onizle", response_model=AktarimOnizleReceteAgaci, responses=HATA_404_422)
+def recete_agaci_onizle(s: OturumDep, dosya: UploadFile = File(...), senaryo: int = Form(...),
+                        ayrinti: str | None = Form(None, description="Ürün kodu: verilirse o ürünün açılmış reçete satırları da döner")):
+    """Canias ürün ağacı dosyasından (TBLRESULT dökümü ya da BOMT05 raporu) satış mamullerinin ('03.') açılmış reçeteleri: seçili
+    çalışmanın aktif reçetesiyle durum (yeni_urun / recetesiz / ayni / farkli). Hiçbir şey yazılmaz."""
+    sen = hs.senaryo_getir(s, senaryo)
+    with _gecici(dosya) as yol:
+        return _temiz(rag.agac_onizle(s, sen.id, yol.read_bytes(), ayrinti))
+
+
+@router.post("/recete-agaci/uygula", response_model=AktarimUygulaReceteAgaci, responses=HATA_404_409_422)
+def recete_agaci_uygula(s: OturumDep, dosya: UploadFile = File(...), senaryo: int = Form(...), neden: str = Form(...),
+                        urunler: list[str] = Form(...), kul: str = Depends(kullanici_ver)):
+    """Seçilen ürün kodları için yeni reçete versiyonu (eski versiyon geçmişte kalır); kartı olmayan ürünün kartı açılır. Kilitli
+    çalışmaya yazılmaz. Geri alma: `/aktarim/recete-agaci/son-yuklemeyi-geri-al` (ürün sayfası reçete aktarımıyla aynı yedek)."""
+    sen = hs.senaryo_getir(s, senaryo)
+    hs.kilit_denetle(sen)
+    with _gecici(dosya) as yol:
+        sonuc = rag.agac_uygula(s, sen.id, yol.read_bytes(), urunler, neden, kul, hs.dosya_adi_temizle(dosya.filename))
+    if sonuc["uygulanan"]:
+        _kaynak_yaz(sen, dosya)
+    return sonuc
+
+
+# Reçete ağacı aktarımı "recete" yedeğini paylaşır: son reçete yüklemesi (ürün sayfası ya da ürün ağacı) hangisiyse o geri alınır.
+geri_al_uclari(router, "/recete-agaci", "recete", etiket="Ürün ağacından reçeteler")
 
 for _onek, _alan, _etiket in (("/uretim-adetleri", "uretim_adetleri", "Üretim adetleri"), ("/satin-alma", "satin_alma", "Satın alma fiyat listesi"),
                               ("/gider-dagitim", "gider_dagitim", "Gider dağıtım"), ("/recete", "recete", "Ürün reçetesi")):

@@ -47,9 +47,12 @@ def test_kimlikli_sablon_kendi_turu_olarak_taninir(no):
     s = dt.tani(_sablon(no), AD)
     assert s["taninan"] and (s["tur"], s["ekran"], s["kaynak"]) == SABLON_BEKLENEN[no], s
     assert s["bicim"] == "sablon" and s["ekran_adi"]
-    # yalnız SMM reçetesi ve SMM dönem kaynakları bu sayfadan yüklenir; dönem kaynakları dönem ister
-    assert (s["yukleme"] is not None) == (s["tur"] in ("urun_agaci", "smm_kaynak"))
-    assert s["gereken"] == (["donem"] if s["tur"] == "smm_kaynak" else [])
+    # tüm kitaplar, gider dağıtım ve ürün reçetesi dışındakiler bu sayfadan yüklenir
+    assert (s["yukleme"] is not None) == (s["tur"] in dt.BURADAN)
+    beklenen_gereken = ["donem"] if s["tur"] == "smm_kaynak" else list(dt.GEREKEN.get(s["tur"], ())) if s["yukleme"] else []
+    assert s["gereken"] == beklenen_gereken
+    if s["yukleme"] and s["tur"] not in ("urun_agaci", "smm_kaynak"):
+        assert s["yukleme"] == {"tip": s["tur"], "kaynak": None}   # Fiyat Çalışması türlerinde yükleme tipi türün kendisidir
 
 
 # kimlik sayfası olmayan düz tablolar: 02, 04, 05 kendi başına ayırt edilemez (02 = 01 ile aynı sütunlar; 04 / 05 sabit hücre düzeni)
@@ -98,7 +101,7 @@ def test_canias_raporlarinin_diger_hedefleri_secenek_olarak_doner():
 def test_urun_agaci_iki_bicimde_taninir():
     f = dt.tani(_f(), AD)
     assert (f["tur"], f["bicim"], f["ekran"], f["yukleme"]) == ("urun_agaci", "finallist", "smm_receteler", {"tip": "smm_recete", "kaynak": None})
-    assert any("Yalnız dosyadaki" in n for n in f["notlar"])
+    assert f["notlar"] == []   # kısmi yükleme bilgisi önizlemede gösterilir
     t = dt.tani(_t(), AD)
     assert (t["tur"], t["bicim"], t["ekran"]) == ("urun_agaci", "tablo", "smm_receteler") and t["yukleme"]["tip"] == "smm_recete"
 

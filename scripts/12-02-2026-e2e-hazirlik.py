@@ -26,6 +26,9 @@ def main() -> None:
     with oturum_fabrikasi(engine)() as s:
         tohum.parametreleri_tohumla(s)
         s.add(m.SmmDonem(yil=2026, ay=10, olusturan="e2e"))
+        from backend.servisler import import_servisi as imp
+        sz = imp.sezon_getir_veya_olustur(s, "2026-2027")
+        s.add(m.Senaryo(sezon_id=sz.id, tur="fiyat_calismasi", ad="E2E denemesi", olusturan="e2e"))
         s.commit()
     engine.dispose()
 
@@ -38,6 +41,19 @@ def main() -> None:
         "4-taninmayan": kitap([("Sayfa1", [["Ad", "Soyad", "Şehir"], ["a", "b", "c"], ["d", "e", "f"]])]),
         "5-smm-kitabi-iskeleti": kitap([(a, [["x"]]) for a in ("DBS", "HM-YM ALIŞ SATIŞ", "DSS", "TABLO")]),
     }
+    # Fiyat Çalışması dosyaları: şablonların örnek verili kitapları ve kodla üretilmiş bir ürün ağacı (03 -> 02 -> 16 -> hammadde)
+    import importlib.util
+    from io import BytesIO
+    spec = importlib.util.spec_from_file_location("dd", KOK / "scripts" / "12-02-2026-excel-duzen-denemesi.py")
+    dd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dd)
+    for no, ad in (("01", "6-satin-alma-fiyat-listesi"), ("03", "7-uretim-adetleri")):
+        b = BytesIO()
+        dd.uret.kitap(next(x for x in dd.uret.SABLONLAR if x.no == no), dolu=True).save(b)
+        dosyalar[ad] = b.getvalue()
+    from tests.backend.test_recete_agaci_aktarim import T_AGAC
+    from tests.backend.test_urun_agaci_bicim_cesitleri import _t
+    dosyalar["8-urun-agaci-dokumu-fiyat"] = _t(satirlar=T_AGAC)
     for ad, icerik in dosyalar.items():
         (HEDEF / f"{ad}{UZANTI}").write_bytes(icerik)
     print("hazir:", HEDEF)

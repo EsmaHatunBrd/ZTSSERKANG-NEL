@@ -63,6 +63,8 @@ export const rotalar = [
       { path: "hesaplar/:id", element: <HesapGoruntule /> },
       { path: "veri-girisi", element: <VeriGirisi /> },
       { path: "recete-aktar", element: <ReceteAktar /> },
+      // Dosya Yükle'nin Fiyat Çalışması alanındaki adresi (aynı sayfa; smm/dosya-yukle Maliyet Muhasebesi menüsüyle açılır).
+      { path: "dosya-yukle", element: <SmmDosyaYukle /> },
       { path: "fiyatlar", element: <MalzemeFiyatlari /> },
       { path: "parametreler", element: <Parametreler /> },
       { path: "gider", element: <GiderDagitim /> },

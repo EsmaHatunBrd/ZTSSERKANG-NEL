@@ -95,6 +95,11 @@ export type AktarimUygulaGider = Sema["AktarimUygulaGider"];
 export type AktarimOnizleRecete = Sema["AktarimOnizleRecete"];
 export type AktarimUygulaRecete = Sema["AktarimUygulaRecete"];
 export type ReceteAktarimSayfasi = Sema["ReceteAktarimSayfasi"];
+// Canias ürün ağacından toplu reçete (/aktarim/recete-agaci/...).
+export type AktarimOnizleReceteAgaci = Sema["AktarimOnizleReceteAgaci"];
+export type AktarimUygulaReceteAgaci = Sema["AktarimUygulaReceteAgaci"];
+export type ReceteAgaciUrunu = Sema["ReceteAgaciUrunu"];
+export type ReceteAgaciSatiri = Sema["ReceteAgaciSatiri"];
 
 // Faz 5: karşılaştırma ekranları (/karsilastirma/...).
 export type UrunKarsilastirma = Sema["UrunKarsilastirmaCikis"];

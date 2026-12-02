@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ElleReceteFormu } from "./aktar/ElleReceteFormu";
+import { ReceteAgaciAktar } from "./aktar/ReceteAgaciAktar";
 import { ReceteDosyaAktar } from "./aktar/ReceteDosyaAktar";
 import { GiderDagitimAktar } from "./aktar/GiderDagitimAktar";
 import { SatinAlmaAktar } from "./aktar/SatinAlmaAktar";
@@ -32,18 +33,70 @@ const PANELLER: Record<Sekme, ReactNode> = {
   gider: <GiderDagitimAktar />,
   satis: <SatisGecmisiYonlendirme />,
   stok: <StokDevriAktar />,
-  recete: (
-    <div className="flex flex-col gap-8">
-      <ReceteDosyaAktar />
-      <section aria-labelledby="elle-recete-baslik" className="flex flex-col gap-3 border-t pt-6">
-        <h2 id="elle-recete-baslik" className="text-base font-semibold">
-          Elle reçete girişi
-        </h2>
-        <ElleReceteFormu />
-      </section>
-    </div>
-  ),
+  recete: <RecetePaneli />,
 };
+
+const RECETE_YONTEMLERI = [
+  {
+    kimlik: "sayfa",
+    etiket: "Ürün sayfası şablonundan",
+    aciklama: "Fiyat çalışması Excel'inin ürün sayfaları ya da elle giriş. Bir ya da birkaç ürün için.",
+  },
+  {
+    kimlik: "agac",
+    etiket: "Canias ürün ağacından toplu yükle",
+    aciklama: "Canias'tan alınan ürün ağacı dosyasıyla yüzlerce ürünün reçetesi tek seferde.",
+  },
+] as const;
+
+type ReceteYontemi = (typeof RECETE_YONTEMLERI)[number]["kimlik"];
+
+/** Ürün reçetesi sekmesi: iki ayrı yükleme yolu (ürün sayfası şablonu + elle giriş / Canias ürün ağacı). Varsayılan ilki. */
+function RecetePaneli() {
+  const [yontem, setYontem] = useState<ReceteYontemi>("sayfa");
+  return (
+    <div className="flex flex-col gap-6">
+      <fieldset className="grid max-w-3xl gap-2 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-medium">Reçete nereden yüklenecek?</legend>
+        {RECETE_YONTEMLERI.map((y) => (
+          <label
+            key={y.kimlik}
+            className={cn(
+              "flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring/50",
+              yontem === y.kimlik ? "border-primary bg-accent/40" : "hover:bg-muted/50",
+            )}
+          >
+            <input
+              type="radio"
+              name="recete-yontemi"
+              className="mt-0.5 size-4"
+              aria-label={y.etiket}
+              checked={yontem === y.kimlik}
+              onChange={() => setYontem(y.kimlik)}
+            />
+            <span>
+              <span className="block font-medium">{y.etiket}</span>
+              <span className="block text-muted-foreground">{y.aciklama}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {yontem === "agac" ? (
+        <ReceteAgaciAktar />
+      ) : (
+        <div className="flex flex-col gap-8">
+          <ReceteDosyaAktar />
+          <section aria-labelledby="elle-recete-baslik" className="flex flex-col gap-3 border-t pt-6">
+            <h2 id="elle-recete-baslik" className="text-base font-semibold">
+              Elle reçete girişi
+            </h2>
+            <ElleReceteFormu />
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Satın alma rolü yalnız kendi işi olan fiyat listesini yükler; diğer roller tüm sekmeleri görür. */
 const SATIN_ALMA_SEKMELERI = SEKMELER.filter((s) => s.kimlik === "fiyat");

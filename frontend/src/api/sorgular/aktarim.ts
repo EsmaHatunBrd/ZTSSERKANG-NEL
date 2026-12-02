@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, cagir } from "../istemci";
 import type {
   AktarimOnizleGider,
@@ -78,5 +78,66 @@ export function useAktarimUygula<T extends AktarimTipi>(tip: T) {
         }),
       ) as unknown as Promise<TipHaritasi[T]["uygula"]>,
     onSuccess: () => Promise.all([...GECERSIZ[tip], "son-yukleme"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  });
+}
+
+/** Reçete yazan aktarımlardan (ürün sayfası ya da ürün ağacı) ve geri almadan sonra yenilenecek sorgu önekleri. */
+export const RECETE_GECERSIZ: readonly string[] = GECERSIZ.recete;
+
+export interface ReceteAgaciOnizleDegiskenleri {
+  dosya: File;
+  senaryo: number;
+  /** Ürün kodu: verilirse yanıtın `ayrinti` alanında o ürünün açılmış reçete satırları döner. */
+  ayrinti?: string;
+}
+
+function receteAgaciOnizle(d: ReceteAgaciOnizleDegiskenleri) {
+  return cagir(
+    api.POST("/api/v1/aktarim/recete-agaci/onizle", {
+      body: {} as never,
+      bodySerializer: () => formVerisi({ ...d }),
+    }),
+  );
+}
+
+/** Canias ürün ağacı dosyasının önizlemesi (hiçbir şey yazmaz). */
+export function useReceteAgaciOnizle() {
+  return useMutation({ mutationFn: receteAgaciOnizle });
+}
+
+/**
+ * Önizlemedeki tek ürünün reçete ağacı: önizleme ucu `ayrinti` ile yeniden çağrılır (dosya yeniden gönderilir).
+ * `kod` null iken çalışmaz; aynı dosya ve ürün için yanıt saklanır.
+ */
+export function useReceteAgaciAyrinti(dosya: File | null, senaryo: number | null, kod: string | null) {
+  return useQuery({
+    queryKey: ["recete-agaci-ayrinti", senaryo, dosya?.name, dosya?.size, dosya?.lastModified, kod],
+    enabled: dosya !== null && senaryo !== null && kod !== null,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () =>
+      (await receteAgaciOnizle({ dosya: dosya as File, senaryo: senaryo as number, ayrinti: kod as string })).ayrinti ?? null,
+  });
+}
+
+export interface ReceteAgaciUygulaDegiskenleri {
+  dosya: File;
+  senaryo: number;
+  neden: string;
+  /** Reçetesi yazılacak ürün kodları (tekrarlanan form alanı). */
+  urunler: string[];
+}
+
+export function useReceteAgaciUygula() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (d: ReceteAgaciUygulaDegiskenleri) =>
+      cagir(
+        api.POST("/api/v1/aktarim/recete-agaci/uygula", {
+          body: {} as never,
+          bodySerializer: () => formVerisi({ ...d }),
+        }),
+      ),
+    onSuccess: () => Promise.all([...RECETE_GECERSIZ, "son-yukleme"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   });
 }
