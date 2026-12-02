@@ -4,7 +4,7 @@
 - "Stok Raporu Detay" (sayfa IASINVITEMLIST): Veri Aktar › Stokta kalan. Ürün başına depolar toplamı ve 'Rapor PB.' ortalaması.
 - "Stok Raporu Özet" (sayfa Pivot): birim maliyet içermez; stokta kalan için açık bir hatayla reddedilir.
 
-Biçim başlıklarla tanınır (ilk 5 satır). Yalnız gereken sütunlar okunur: Tedarikçi Num. / Tedarikçi Adı gibi sütunlar HİÇ okunmaz,
+Biçim başlıklarla tanınır (ilk 30 satır). Yalnız gereken sütunlar okunur: Tedarikçi Num. / Tedarikçi Adı gibi sütunlar HİÇ okunmaz,
 saklanmaz (KVKK, veri en azı). Para tutarları Decimal; hesaplanan ortalamalar 6 ondalığa (ROUND_HALF_UP) yuvarlanır.
 
 Doğrulanmamış muhasebe kuralları (önizlemede "doğrulanmalı" notuyla gösterilir):
@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from .excel_ortak import baslik_anahtari, sayi_cevir
 from .hatalar import DogrulamaHatasi
 
-BASLIK_ARAMA_SATIRI = 5
+BASLIK_ARAMA_SATIRI = 30
 ORTALAMA_HASSASIYETI = Decimal("0.000001")
 _EXCEL_SIFIR = date(1899, 12, 30)   # Excel seri gün tabanı (46175 = 02.06.2026)
 _PARA_ES = {"TRY": "TL", "YTL": "TL", "TRL": "TL", "₺": "TL"}
@@ -93,7 +93,7 @@ def _sutunlar(anahtarlar: list[str], harita: dict[str, str], istege_bagli: tuple
 
 def rapor_bul(wb) -> Rapor | None:
     """Kitapta bir Canias raporu varsa türü, sayfası ve sütunları; yoksa None (şablon / kullanıcı Excel'i yolu devam eder).
-    Bilinen sayfa adları önce denenir; sonra tüm sayfalar. Başlık ilk 5 satırda aranır."""
+    Bilinen sayfa adları önce denenir; sonra tüm sayfalar. Başlık ilk 30 satırda aranır."""
     bilinen = {baslik_anahtari(x) for x in (ALIMLAR_SAYFASI, STOK_DETAY_SAYFASI, STOK_OZET_SAYFASI)}
     sayfalar = sorted(wb.worksheets, key=lambda w: 0 if baslik_anahtari(w.title) in bilinen else 1)
     for ws in sayfalar:

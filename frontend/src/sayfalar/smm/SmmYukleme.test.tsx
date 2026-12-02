@@ -228,4 +228,37 @@ describe("SMM yükleme güvenliği", () => {
     await waitFor(() => expect(yuklemeler).toHaveLength(2));
     expect(await screen.findByRole("status")).toHaveTextContent("Yüklendi: 1 ürün");
   });
+
+  it("Reçeteler: ürün ağacı raporunda (BOMT05) yalnız dosyadaki ürünlerin güncelleneceğini söyler", async () => {
+    const recete = {
+      satir_sayisi: 5,
+      urun_sayisi: 3,
+      asama: { "20": 1, "40": 1, "50": 1 },
+      alternatifli_urun: 0,
+      mevcut_urun: 4,
+      eklenecek_urun: 1,
+      kalkacak_urun: 0,
+      degisecek_urun: 2,
+      korunan: [],
+      ornek: [],
+      bicim: "finallist",
+      kapsam: "kismi",
+      ...{ okunan: 5, yeni: 1, degisen: 2, ayni: 0, silinecek: 0, atlanan: 0, sorunlu: [] },
+      uyarilar: ["Bu rapor (BOMT05 / FINALLIST) fire oranı içermiyor: fire 0 alındı."],
+    };
+    sunucu.use(
+      http.get(`${T}/smm/donemler`, () => HttpResponse.json({ kayitlar: [] })),
+      http.get(`${T}/smm/receteler`, () =>
+        HttpResponse.json({ son_yukleme: null, asama_sayilari: {}, alternatifli_urun: 0, kayitlar: [] }),
+      ),
+      http.get(`${T}/smm/receteler/son-yukleme`, () => HttpResponse.json({ son: null })),
+      http.post(`${T}/smm/receteler/onizle`, () => HttpResponse.json(recete)),
+    );
+    kurSayfa(<SmmReceteler />);
+    await userEvent.upload(await screen.findByLabelText("Reçete dosyası"), new File(["x"], "BOMT05_FINALLIST.xlsx"));
+    await userEvent.click(screen.getByRole("button", { name: "Önizle" }));
+    const on = await screen.findByRole("region", { name: "Önizleme" });
+    expect(within(on).getByText("Yalnız dosyadaki 3 ürün güncellenecek; diğer reçetelere dokunulmaz.")).toBeInTheDocument();
+    expect(within(on).getByLabelText("Yükleme özeti")).toHaveTextContent("Silinecek:0");
+  });
 });

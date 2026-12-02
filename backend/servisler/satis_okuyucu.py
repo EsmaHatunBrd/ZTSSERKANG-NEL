@@ -49,7 +49,9 @@ class BelirsizSayi(ValueError):
 
 
 _BINLIK = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+$")   # Türkçe binlik gruplama: 1.234 / 12.345.678
+_TL_EKLERI = ("TL", "TRY", "₺")
 _ONDALIK_NOKTA_UC = re.compile(r"^[+-]?\d+\.\d{3}$")
+_SIFIR_ONDALIK = re.compile(r"^[+-]?0\.\d+$")   # "0.195": binlik olamaz (binlik grup 0 ile başlamaz), ondalıktır
 
 
 def _sayi(v) -> Decimal | None:
@@ -62,6 +64,14 @@ def _sayi(v) -> Decimal | None:
         metin = str(v)
     else:
         metin = str(v or "").strip().replace(" ", "")
+        buyuk = metin.upper()
+        for ek in _TL_EKLERI:   # '18,50 TL', '₺18,50': TL eki sayıyı bozmaz (başka para birimi eki bilerek ayıklanmaz)
+            if buyuk.endswith(ek):
+                metin = metin[:-len(ek)]
+                break
+            if buyuk.startswith(ek):
+                metin = metin[len(ek):]
+                break
         if "," in metin and "." in metin:
             if metin.index(",") < metin.index("."):
                 raise BelirsizSayi(metin)
@@ -71,7 +81,7 @@ def _sayi(v) -> Decimal | None:
             metin = tam.replace(".", "") + "." + kesir
         elif "," in metin:
             metin = metin.replace(",", ".")
-        elif _ONDALIK_NOKTA_UC.match(metin):
+        elif _ONDALIK_NOKTA_UC.match(metin) and not _SIFIR_ONDALIK.match(metin):
             raise BelirsizSayi(metin)
         elif metin.count(".") > 1:
             if not _BINLIK.match(metin):   # "1.234.56", "1.2.3", "01.02.2025" belirsiz/geçersiz
@@ -136,11 +146,13 @@ def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None,
             break
         adaylar.append((sonraki[0], list(sonraki[1])))
     try:
-        e = baslik_satirini_bul((h for _, h in adaylar), alanlar, ilk_n=BASLIK_ARAMA_SATIRI, ne="dosya")
+        e = baslik_satirini_bul((h for _, h in adaylar), alanlar, ilk_n=BASLIK_ARAMA_SATIRI, ne="dosya", akilli=True)
     except DogrulamaHatasi as h:   # eski istemciler `eksik_basliklar` / `beklenen` alanlarını okur
         h.alanlar = {**h.alanlar, "eksik_basliklar": h.alanlar.get("eksik_sutunlar", []), "beklenen": list(basliklar)}
         raise
     sutun = {i: a for a, i in e.sutun.items()}
+    baslik_hucreleri = adaylar[e.satir - 1][1]
+    baslik_anahtarlari = {i: _baslik_anahtari(baslik_hucreleri[i]) for i in sutun}
     kalan = adaylar[e.satir:]   # başlıktan sonraki, önceden okunmuş satırlar
     from itertools import chain
     govde = chain(kalan, govde)
@@ -151,6 +163,8 @@ def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None,
         ham = {ad: (hucreler[i] if i < len(hucreler) else None) for i, ad in sutun.items()}
         if all(v is None or str(v).strip() == "" for v in ham.values()):
             continue
+        if all(i < len(hucreler) and _baslik_anahtari(hucreler[i]) == k for i, k in baslik_anahtarlari.items()):
+            continue   # çok sayfalı dökümde araya giren başlık satırı
         sonuc.append(satir_fn(no, ham))
     if not sonuc:
         raise DogrulamaHatasi("Dosyada veri satırı yok; mevcut veri değiştirilmedi.", kod="bos_dosya")
@@ -236,6 +250,8 @@ def _canias_satirlara(baslik: list, govde) -> list[dict]:
         ham = {ad: (hucreler[i] if i < len(hucreler) else None) for ad, i in sutun.items()}
         if all(v is None or str(v).strip() == "" for v in ham.values()):
             continue
+        if all(i < len(hucreler) and _baslik_anahtari(hucreler[i]) == _baslik_anahtari(baslik[i]) for i in sutun.values()):
+            continue   # çok sayfalı dökümde araya giren başlık satırı
         sonuc.append(_canias_satir(no, ham))
     if not sonuc:
         raise DogrulamaHatasi("Dosyada veri satırı yok; mevcut veri değiştirilmedi.", kod="bos_dosya")

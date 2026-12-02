@@ -157,10 +157,10 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
     """S.ALMA BF düzenindeki (ya da kullanıcının kendi) tabloyu başlık adlarıyla okur.
     Dönüş: {"satirlar": [{satir, kod, ad, tip, birim, para, fiyat, revize, zs}], "sorunlu": [...], "okunan": n, "baslik_satiri": r}.
     Fiyatı (F ya da revize) sayı olmayan satır `sorunlu`dur ve `satirlar`a girmez."""
-    from .excel_ortak import baslik_satirini_bul
+    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi
     from .yukleme_guvenligi import sorunlu as sorunlu_satir
     hepsi = list(ws.iter_rows(values_only=True))
-    e = baslik_satirini_bul(iter(hepsi), salma_alanlari(tam), ne=ne)
+    e = baslik_satirini_bul(iter(hepsi), salma_alanlari(tam), ne=ne, akilli=True)
     baslik = list(hepsi[e.satir - 1])
     revize_i = _revize_sutunu(baslik, e)
     hucre = lambda r, i: (r[i] if i is not None and i < len(r) else None)
@@ -171,6 +171,8 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
         kod = hucre(r, e.sutun["kod"])
         if kod is None or not str(kod).strip():
             continue
+        if baslik_tekrari_mi(r, baslik, e.sutun):
+            continue   # çok sayfalı dökümde araya giren başlık satırı
         kod = str(kod).strip()
         okunan += 1
         f, f_hata = _fiyat_hucresi(hucre(r, e.sutun["fiyat"]), "fiyat", no, kod, sorunlu)

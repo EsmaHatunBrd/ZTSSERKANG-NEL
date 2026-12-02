@@ -280,14 +280,14 @@ def _kitap(dosya_yolu):
 
 
 def _sablon_oku(wb) -> tuple[dict[str, str | None], list[dict], list[dict]]:
-    from .excel_ortak import Alan, baslik_satirini_bul
+    from .excel_ortak import Alan, baslik_satirini_bul, baslik_tekrari_mi
     from .yukleme_guvenligi import sayfa_sec
     ws = sayfa_sec(wb, "Stokta Kalan", ("Stok Devri", "Stokta Kalanlar"), ilk_sayfaya_dus=True, kanonik_ad=False)
     satirlar_ham = [list(r) for r in ws.iter_rows(values_only=True)]
     if not satirlar_ham:
         raise DogrulamaHatasi("Dosya boş; mevcut veri değiştirilmedi.", kod="bos_dosya")
     alanlar = [Alan(a, (a,) + ESANLAMLAR.get(a, ()), zorunlu=a in ZORUNLU_SUTUNLAR) for a in SUTUNLAR]
-    e = baslik_satirini_bul(iter(satirlar_ham), alanlar, ne="stokta kalan dosyası")
+    e = baslik_satirini_bul(iter(satirlar_ham), alanlar, ne="stokta kalan dosyası", akilli=True)
     baslik = satirlar_ham[e.satir - 1]
     sutunlar = {a: (None if a not in e.sutun else str(baslik[e.sutun[a]])) for a in SUTUNLAR}
     yer = dict(e.sutun)
@@ -296,6 +296,8 @@ def _sablon_oku(wb) -> tuple[dict[str, str | None], list[dict], list[dict]]:
         hucre = lambda a: (satir[yer[a]] if a in yer and yer[a] < len(satir) else None)
         if all(v is None or (isinstance(v, str) and not v.strip()) for v in satir):
             continue
+        if baslik_tekrari_mi(satir, baslik, yer):
+            continue   # çok sayfalı dökümde araya giren başlık satırı
         kod = str(hucre("urun_kodu") or "").strip()
         if not kod:
             hatalar.append({"satir_no": no, "mesaj": "urun_kodu boş"}); continue

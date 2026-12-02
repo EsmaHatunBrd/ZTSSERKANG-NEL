@@ -1897,6 +1897,8 @@ class SmmAnaReceteOnizleme(BaseModel):
     degisecek_urun: int
     korunan: list["SmmKorunanRecete"] = []
     ornek: list[dict[str, str | None]]
+    bicim: Literal["tblresult", "finallist"] = "tblresult"   # dosya biçimi: Canias düz döküm ya da BOMT05 seviyeli ağaç
+    kapsam: Literal["tam", "kismi"] = "tam"                  # kismi: yalnız dosyadaki ürünler değişir, diğerlerine dokunulmaz
     # standart yükleme özeti (YuklemeOzeti alanları; ürün bazında: yeni / değişen / aynı / silinecek ürün)
     okunan: int = 0
     yeni: int = 0

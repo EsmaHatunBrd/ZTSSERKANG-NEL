@@ -6,8 +6,12 @@ farkına duyarsız; bilinen eş anlamlılar tanınır.
 """
 from __future__ import annotations
 
+import contextvars
+import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 from openpyxl.workbook.workbook import Workbook
 
@@ -32,6 +36,7 @@ class Alan:
     ad: str
     adlar: tuple[str, ...]
     zorunlu: bool = True
+    tur: str | None = None   # "kod" | "sayi" | "tarih" | "para" | "birim" | "yil" | "metin"; None ise adından çıkarılır (akıllı eşleme)
 
     @property
     def gorunen(self) -> str:
@@ -44,6 +49,7 @@ class Eslesme:
     sutun: dict[str, int]           # alan adı → sütun sırası (0 tabanlı)
     eksik_zorunlu: list[str] = field(default_factory=list)   # görünen adlar
     eksik_istege_bagli: list[str] = field(default_factory=list)
+    tahminler: list[str] = field(default_factory=list)       # akıllı eşlemeyle tanınan sütunlar (kullanıcıya uyarı olarak gösterilir)
 
 
 def sutunlari_eslestir(baslik_hucreleri, alanlar: list[Alan], satir: int = 1) -> Eslesme:
@@ -59,9 +65,23 @@ def sutunlari_eslestir(baslik_hucreleri, alanlar: list[Alan], satir: int = 1) ->
     return Eslesme(satir, sutun, eksik_z, eksik_i)
 
 
-def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str = "dosya") -> Eslesme:
+def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str = "dosya", akilli: bool = False) -> Eslesme:
     """İlk `ilk_n` satırda en çok zorunlu alanı eşleyen satırı başlık sayar. Zorunlu alan eksikse anlaşılır hata verir.
-    `satirlar`: hücre değerleri dizilerinin yinelenebiliri (ör. `ws.iter_rows(values_only=True)`)."""
+    `satirlar`: hücre değerleri dizilerinin yinelenebiliri (ör. `ws.iter_rows(values_only=True)`).
+    `akilli`: adla tam eşleşme yoksa sütunlar adının benzerliğinden ve içeriğinden tanınmaya çalışılır (bkz. `akilli_eslestir`);
+    tanınanlar `Eslesme.tahminler` içinde ve `tahminleri_al()` ile bildirilir. Kararsız kalınırsa tahmin edilmez, hata verilir."""
+    if akilli:
+        satirlar = [list(r or ()) for _, r in zip(range(ilk_n + ORNEK_SATIR), satirlar)]
+        try:
+            return baslik_satirini_bul(satirlar, alanlar, ilk_n, ne)
+        except DogrulamaHatasi as hata:
+            e, adaylar = akilli_eslestir(satirlar, alanlar, ilk_n)
+            if e is not None:
+                _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
+                return e
+            if adaylar:
+                raise DogrulamaHatasi(hata.mesaj + " " + adaylar, hata.alanlar, kod=hata.kod)
+            raise
     en_iyi: Eslesme | None = None
     for i, hucreler in enumerate(satirlar, start=1):
         if i > ilk_n:
@@ -78,6 +98,217 @@ def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str 
     raise DogrulamaHatasi(f"Bu {ne} beklenen biçimde değil: şu sütunlar bulunamadı: {', '.join(en_iyi.eksik_zorunlu)} "
                           f"(başlık satırı {en_iyi.satir} sayıldı).",
                           alanlar={"eksik_sutunlar": en_iyi.eksik_zorunlu, "baslik_satiri": en_iyi.satir}, kod="eksik_sutun")
+
+
+def baslik_tekrari_mi(hucreler, baslik_hucreleri, sutun: dict[str, int]) -> bool:
+    """Veri satırı aslında başlık satırının tekrarı mı? (çok sayfalı dökümlerde başlık araya yeniden girer; veri sayılmaz, atlanır)
+    Eşlenen her sütunda hücre, başlıktaki hücreyle aynı adı taşıyorsa True."""
+    hucreler, baslik_hucreleri = list(hucreler or ()), list(baslik_hucreleri or ())
+    yerler = [i for i in sutun.values() if i is not None]
+    if not yerler:
+        return False
+    return all(i < len(hucreler) and i < len(baslik_hucreleri) and baslik_anahtari(hucreler[i])
+               and baslik_anahtari(hucreler[i]) == baslik_anahtari(baslik_hucreleri[i]) for i in yerler)
+
+
+# --- Akıllı eşleme: sütunu adının benzerliğinden ve içeriğinden tanıma ---------------------------------------------
+# Kural: tahmin yalnız aday TEK ve açık farkla öndeyse yapılır; kararsızlıkta tahmin edilmez (hata mesajı adayları söyler).
+# Tahminle tanınan her sütun kullanıcıya uyarı olarak gösterilir; hiçbir eşleme sessiz yapılmaz.
+
+ORNEK_SATIR = 40            # içerik analizi için başlığın altından bakılan satır sayısı
+AD_ESIGI = 0.78             # ad benzerliği bu değerin üstündeyse (ve tür uyuyorsa) sütun adından tanınır
+AD_FARKI = 0.08             # en iyi adayın ikinciden en az bu kadar önde olması gerekir
+ICERIK_ESIGI = 0.9          # yalnız içerikten tanıma: sütundaki değerlerin en az bu oranı türe uymalı
+ICERIK_EN_AZ_SATIR = 3      # yalnız içerikten tanıma için gereken en az veri satırı
+_TARIH_METNI = re.compile(r"^(\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})|\d{4}-\d{1,2}-\d{1,2})$")
+_PARA = {"tl", "try", "usd", "eur", "gbp", "chf", "rub", "zar", "ytl"}
+_BIRIM = {"ad", "adet", "kg", "gr", "g", "lt", "l", "ml", "mt", "m", "koli", "pk", "paket", "ton", "kutu", "cm", "m2", "m3"}
+_TUR_IPUCU = (   # (tür, alan adında / görünen adında aranan parçalar) — sıra önemli: özgül olan önce
+    ("para", ("parabirimi", "doviz", "pbr")), ("tarih", ("tarih",)), ("yil", ("yil",)),
+    ("sayi", ("birimfiyat", "birimmaliyet")), ("birim", ("birim",)),
+    ("sayi", ("fiyat", "tutar", "miktar", "adet", "bakiye", "maliyet", "kapasite", "sure", "uretim", "isci", "borc", "alacak", "enflasyon",
+              "toplam", "hedef", "oran")),
+    ("kod", ("kod",)),
+)
+_KOD_ADLARI = ("malzeme", "hesap")   # adı yalnız bu olan alan da koddur ('Malzeme' = malzeme kodu)
+_TAHMINLER: contextvars.ContextVar = contextvars.ContextVar("excel_tahminler", default=[])
+
+
+def tahminleri_al() -> list[str]:
+    """Bu istek sırasında akıllı eşlemeyle tanınan sütunların uyarı metinleri; okununca sıfırlanır (önizleme uyarılarına eklenir)."""
+    t = list(dict.fromkeys(_TAHMINLER.get()))
+    _TAHMINLER.set([])
+    return t
+
+
+def alan_turu(a: Alan) -> str:
+    if a.tur:
+        return a.tur
+    anahtarlar = [baslik_anahtari(a.gorunen), baslik_anahtari(a.ad)]
+    if any(k in _KOD_ADLARI or k.endswith("kodu") or k.endswith("kod") for k in anahtarlar):
+        return "kod"
+    for tur, parcalar in _TUR_IPUCU:
+        if any(p in k for k in anahtarlar for p in parcalar):
+            return tur
+    return "metin"
+
+
+def _kisaltma_mi(kisa: str, uzun: str) -> bool:
+    """'mlzmkd' ile 'malzemekodu': aynı harfle başlar ve kısa olanın harfleri uzun olanda sırayla geçer."""
+    if len(kisa) < 3 or len(kisa) >= len(uzun) or kisa[0] != uzun[0]:
+        return False
+    it = iter(uzun)
+    return all(c in it for c in kisa)
+
+
+def ad_benzerligi(baslik, a: Alan) -> float:
+    """Başlık hücresinin alanın bilinen adlarına benzerliği (0-1): yazım hatası ve kısaltma dahil."""
+    k = baslik_anahtari(baslik)
+    if not k:
+        return 0.0
+    en = 0.0
+    for ad in a.adlar:   # iç ad (a.ad) bilerek katılmaz: 'kod', 'ad' gibi kısa iç adlar her dosyada rastgele eşleşir
+        h = baslik_anahtari(ad)
+        if not h:
+            continue
+        if k == h:
+            return 1.0
+        oran = SequenceMatcher(None, k, h).ratio()
+        if _kisaltma_mi(k, h) and len(k) * 2 >= len(h):
+            oran = max(oran, 0.86)
+        en = max(en, oran)
+    return en
+
+
+def _kod_gibi(v) -> bool:
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, float):
+        return v.is_integer()
+    if isinstance(v, int):
+        return True
+    s = str(v).strip()
+    return 2 <= len(s) <= 40 and " " not in s and any(c.isdigit() for c in s) and all(c.isalnum() or c in "._-/" for c in s)
+
+
+def _tarih_gibi(v) -> bool:
+    """Tarih hücresi ya da GERÇEK bir tarih olan metin ('15.10.2026', '2026-10-15'). '99.10.001' gibi kodlar tarih değildir."""
+    if isinstance(v, (datetime, date)):
+        return True
+    if not isinstance(v, str) or not _TARIH_METNI.match(v.strip()):
+        return False
+    parcalar = re.split(r"[./-]", v.strip())
+    p = [int(x) for x in parcalar]
+    if len(parcalar[0]) == 4:        # YYYY-AA-GG
+        yil, ay, gun = p
+    elif len(parcalar[2]) == 4:      # GG.AA.YYYY
+        gun, ay, yil = p
+    else:                            # GG.AA.YY
+        gun, ay, yil = p[0], p[1], 2000 + p[2]
+    try:
+        return 1990 <= date(yil, ay, gun).year <= 2100
+    except ValueError:
+        return False
+
+
+def _sayi_gibi(v) -> bool:
+    if isinstance(v, (datetime, date)):
+        return False
+    d, hata = sayi_cevir(v)
+    return d is not None and hata is None
+
+
+def sutun_profili(degerler: list) -> dict[str, float]:
+    """Sütundaki dolu değerlerin türlere uyma oranları (0-1); `n`: dolu değer sayısı, `essiz`: farklı değer oranı."""
+    dolu = [v for v in degerler if v is not None and not (isinstance(v, str) and not v.strip())]
+    n = len(dolu)
+    if not n:
+        return {"n": 0}
+
+    def oran(f) -> float:
+        return sum(1 for v in dolu if f(v)) / n
+
+    kesirli = oran(lambda v: isinstance(v, float) and not v.is_integer())
+    return {"n": n, "sayi": oran(_sayi_gibi), "tarih": oran(_tarih_gibi),
+            "para": oran(lambda v: isinstance(v, str) and v.strip().lower() in _PARA),
+            "birim": oran(lambda v: isinstance(v, str) and v.strip().lower() in _BIRIM),
+            "yil": oran(lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer() and 1990 <= v <= 2100),
+            "kod": oran(_kod_gibi) if kesirli == 0 else 0.0,
+            "metin": oran(lambda v: isinstance(v, str) and not _kod_gibi(v)), "essiz": len({str(v).strip() for v in dolu}) / n}
+
+
+def tur_uyumu(tur: str, p: dict[str, float]) -> float:
+    if not p.get("n"):
+        return 0.0
+    if tur == "kod":   # kod sütunu: değerler kod gibidir, çoğunlukla tekrar etmez; para / birim / tarih sütunu değildir
+        if max(p["para"], p["birim"], p["tarih"]) >= 0.5:
+            return 0.0
+        return p["kod"] * (1.0 if p["essiz"] >= 0.5 else 0.6)
+    if tur == "sayi":
+        return p["sayi"] if p["tarih"] < 0.5 else 0.0
+    return p.get(tur, 0.0)
+
+
+def akilli_eslestir(satirlar: list[list], alanlar: list[Alan], ilk_n: int = 30) -> tuple[Eslesme | None, str]:
+    """Adla tam eşleşmeyen dosyada sütunları tanımayı dener. Dönüş: (eşleşme ya da None, kararsızlıkta aday açıklaması)."""
+    en_iyi: tuple[int, Eslesme] | None = None
+    aday_metni = ""
+    for i, hucreler in enumerate(satirlar[:ilk_n], start=1):
+        dolu = [h for h in hucreler if h is not None and str(h).strip()]
+        if len(dolu) < 2 or not all(isinstance(h, str) for h in dolu):
+            continue   # başlık satırı en az iki metin hücresinden oluşur
+        veri = [r for r in satirlar[i:i + ORNEK_SATIR] if any(x is not None and str(x).strip() for x in r)]
+        if not veri:
+            continue
+        e = sutunlari_eslestir(hucreler, alanlar, i)
+        profil = {j: sutun_profili([r[j] if j < len(r) else None for r in veri]) for j in range(len(hucreler))}
+        bos = [j for j in range(len(hucreler)) if j not in e.sutun.values() and profil[j].get("n")]
+        eksik = [a for a in alanlar if a.ad not in e.sutun]
+        tahminler, adaylar = [], []
+        # 1) adın benzerliği (tür uyumu şart): zorunlu alanlar önce
+        for a in sorted(eksik, key=lambda a: not a.zorunlu):
+            tur = alan_turu(a)
+            puanlar = sorted(((ad_benzerligi(hucreler[j], a), j) for j in bos if tur == "metin" or tur_uyumu(tur, profil[j]) >= 0.6), reverse=True)
+            if not puanlar or puanlar[0][0] < AD_ESIGI or (len(puanlar) > 1 and puanlar[0][0] - puanlar[1][0] < AD_FARKI):
+                continue
+            puan, j = puanlar[0]
+            if max((ad_benzerligi(hucreler[j], b) for b in eksik if b is not a and b.ad not in e.sutun), default=0.0) >= puan:
+                continue   # bu sütun başka bir eksik alana en az bu kadar benziyor: kararsız
+            e.sutun[a.ad] = j
+            bos.remove(j)
+            tahminler.append(f"'{str(hucreler[j]).strip()}' sütunu adının benzerliğinden tanındı → {a.gorunen}. Önizlemeyi kontrol edin.")
+        # 2) yalnız içerik: o türde eksik TEK zorunlu alan ve o türe uyan TEK boş sütun varsa
+        eksik_z = [a for a in alanlar if a.ad not in e.sutun and a.zorunlu]
+        for a in list(eksik_z):
+            tur = alan_turu(a)
+            if tur == "metin":
+                continue
+            if len(veri) < ICERIK_EN_AZ_SATIR:
+                continue   # bir iki satırdan içerik çıkarımı yapılmaz
+            uyan = [j for j in bos if tur_uyumu(tur, profil[j]) >= ICERIK_ESIGI]
+            diger = [j for j in bos if j not in uyan and tur_uyumu(tur, profil[j]) >= 0.6]
+            ayni_turde = sum(1 for b in eksik_z if alan_turu(b) == tur)
+            if ayni_turde != 1:   # aynı türde birden çok eksik alan (ör. miktar ve tutar): hangisi hangisi bilinemez
+                if uyan or diger:
+                    adaylar.append(f"{a.gorunen}: " + ", ".join(f"'{str(hucreler[j]).strip()}'" for j in (uyan + diger)[:4]))
+                continue
+            if len(uyan) == 1 and not diger:
+                j = uyan[0]
+                e.sutun[a.ad] = j
+                bos.remove(j)
+                eksik_z.remove(a)
+                tahminler.append(f"'{str(hucreler[j]).strip()}' sütunu içeriğinden tanındı → {a.gorunen}. Önizlemeyi kontrol edin.")
+            elif len(uyan) + len(diger) > 1:
+                adaylar.append(f"{a.gorunen}: " + ", ".join(f"'{str(hucreler[j]).strip()}'" for j in (uyan + diger)[:4]))
+        e.eksik_zorunlu = [a.gorunen for a in alanlar if a.zorunlu and a.ad not in e.sutun]
+        e.eksik_istege_bagli = [a.gorunen for a in alanlar if not a.zorunlu and a.ad not in e.sutun]
+        e.tahminler = tahminler
+        if not e.eksik_zorunlu:
+            if en_iyi is None or len(tahminler) < en_iyi[0]:   # en az tahminle tamamlanan satır başlıktır
+                en_iyi = (len(tahminler), e)
+        elif adaylar and not aday_metni:
+            aday_metni = "Hangi sütun olduğu içerikten kesinleşemedi; adaylar — " + "; ".join(adaylar) + "."
+    return (en_iyi[1] if en_iyi else None), aday_metni
 
 
 # --- Sayı ----------------------------------------------------------------------------------------------------------

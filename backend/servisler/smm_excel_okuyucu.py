@@ -24,7 +24,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .excel_ortak import Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, sablon_denetle
+from .excel_ortak import Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, sablon_denetle, tahminleri_al
 from .hatalar import DogrulamaHatasi
 
 YARDIMCI_SAYFALAR = {baslik_anahtari(x) for x in (KIMLIK_SAYFASI, "Örnek", "Açıklama")}   # şablonun okunmayan sayfaları
@@ -211,7 +211,13 @@ def baslik_bul(satirlar: list[tuple], t: Tanim, digerleri: list[Tanim]) -> tuple
                 if all(s.ad in sutun for s in t.sutunlar if s.zorunlu):
                     return n, sutun, uyarilar
                 break
-    raise ilk_hata
+    # 4) akıllı eşleme: sütunlar adının benzerliğinden ve içeriğinden tanınır; tanınanlar uyarı olarak gösterilir
+    try:
+        e = baslik_satirini_bul(satirlar, t.alanlar, ne=f"{t.ad} dosyası", akilli=True)
+    except DogrulamaHatasi as hata:
+        raise hata if hata.mesaj != ilk_hata.mesaj else ilk_hata
+    tahminleri_al()   # uyarılar aşağıda döndürülüyor; ortak listede ikinci kez görünmesin
+    return e.satir, {**e.sutun, **_yerlestir(satirlar[e.satir - 1], t)}, list(e.tahminler)
 
 
 def oku(wb, t: Tanim, digerleri: list[Tanim]) -> Okunan:
@@ -221,7 +227,8 @@ def oku(wb, t: Tanim, digerleri: list[Tanim]) -> Okunan:
     ws = wb[ad]
     tum = [tuple(r) for r in ws.iter_rows(values_only=True)]
     satir, sutun, uyarilar = baslik_bul(tum[:30], t, digerleri)
-    veriler = [(satir + 1 + i, r) for i, r in enumerate(tum[satir:]) if any(x not in (None, "") for x in r)]
+    veriler = [(satir + 1 + i, r) for i, r in enumerate(tum[satir:])
+               if any(x not in (None, "") for x in r) and not baslik_tekrari_mi(r, tum[satir - 1], sutun)]   # araya giren başlık satırı atlanır
     return Okunan(ad, satir, sutun, veriler, uyarilar)
 
 

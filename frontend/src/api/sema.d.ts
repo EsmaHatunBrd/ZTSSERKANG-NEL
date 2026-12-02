@@ -2741,7 +2741,7 @@ export interface paths {
          * @description Yüklemeden önce: yeni / değişen / aynı / sıfırlanacak kalem, sorunlu satırlar (yazılmayacak), uyarılar. Hiçbir şey yazılmaz.
          *
          *     Canias raporu olduğu gibi tanınır (`bicim`): alım kaynağında Alımlar Detay / Özet, satış kaynağında Satış Raporu, sayım kaynağında
-         *     Stok Raporu Detay / Özet. Alımlar raporunda `masraf_secimi_gerekli` true döner; `masraf_dahil` burada isteğe bağlıdır (yükleme zorunlu).
+         *     Stok Raporu Detay / Özet. Alımlar raporunda `masraf_dahil` verilmezse masraf dahil sayılır.
          */
         post: operations["veri_onizle_api_v1_smm_donemler__donem_id__veri__kaynak__onizle_post"];
         delete?: never;
@@ -2765,8 +2765,7 @@ export interface paths {
          *     yerine geçer. Alım ve satış ayrı kaynaktır: biri yüklenince diğerinin verisi değişmez (eski birleşik alım-satış dosyası alım
          *     kaynağına yüklenince ikisini birden yazar).
          *
-         *     Canias Alımlar raporunda `masraf_dahil` (true / false) ZORUNLU: verilmezse 422 `masraf_secimi_gerekli`; Özet raporunda true ise 422
-         *     `masraf_ozet_raporu` (masraf sütununun anlamı doğrulanmadı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
+         *     Canias Alımlar raporunda `masraf_dahil` (true / false) verilmezse masraf DAHİL sayılır (varsayılan, doğrulanmalı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
          *
          *     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
          *     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`.
@@ -7284,6 +7283,18 @@ export interface components {
             ornek: {
                 [key: string]: string | null;
             }[];
+            /**
+             * Bicim
+             * @default tblresult
+             * @enum {string}
+             */
+            bicim: "tblresult" | "finallist";
+            /**
+             * Kapsam
+             * @default tam
+             * @enum {string}
+             */
+            kapsam: "tam" | "kismi";
             /**
              * Okunan
              * @default 0

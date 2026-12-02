@@ -1,6 +1,6 @@
 """SMM aylık veri girişi: Serkan Bey'in Canias'tan aldığı raporları OLDUĞU GİBİ tanıma ve okuma.
 
-Tanınan raporlar (sayfa adı bilgi amaçlı; tanıma başlık imzasıyladır, başlık ilk 5 satırda aranır):
+Tanınan raporlar (sayfa adı bilgi amaçlı; tanıma başlık imzasıyladır, başlık ilk 30 satırda aranır):
 - Alımlar Özet   (TBLSMRRESULT)   -> alım kaynağı. Malzeme başına bir satır; iki aynı adlı 'Satın Alma Fiyatı (TL)' sütunu: P. Br.'den
   ÖNCEKİ P. Br. cinsinden fiyat, SONRAKİ TL karşılığı. Tutar = Miktar × TL fiyat (kuruşa yuvarlanır, ROUND_HALF_UP).
 - Alımlar Detay  (TBLDTLRESULT)   -> alım kaynağı. Fatura kalemi başına satır; tutar = Toplam Net(TL) (+ masraflar, kullanıcı seçerse).
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from .excel_ortak import KIMLIK_SAYFASI, baslik_anahtari
 from .hatalar import DogrulamaHatasi
 
-BASLIK_ARAMA = 5   # başlık ilk bu kadar satırda aranır
+BASLIK_ARAMA = 30   # başlık ilk bu kadar satırda aranır (diğer okuyucularla aynı)
 
 # bicim -> (kaynak, kullanıcıya gösterilen ad, beklenen sayfa adı)
 BICIMLER = {
@@ -134,9 +134,14 @@ def oku(wb, rapor: Rapor) -> Rapor:
     if rapor.bicim != "satis":
         rapor.sutun = _sutunlar(rapor)
     ws = wb[rapor.sayfa]
+    baslik = [baslik_anahtari(h) for h in rapor.baslik]
+
+    def baslik_tekrari(r) -> bool:   # çok sayfalı dökümde araya giren başlık satırı: veri değildir
+        return [baslik_anahtari(x) for x in r[:len(baslik)]] == baslik
+
     rapor.satirlar = [(rapor.baslik_satiri + 1 + i, tuple(r))
                       for i, r in enumerate(ws.iter_rows(min_row=rapor.baslik_satiri + 1, values_only=True))
-                      if any(x not in (None, "") for x in r)]
+                      if any(x not in (None, "") for x in r) and not baslik_tekrari(r)]
     return rapor
 
 

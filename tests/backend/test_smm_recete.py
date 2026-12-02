@@ -173,3 +173,55 @@ def test_recete_asamasi_elle(istemci):  # noqa: F811
     # yeniden yüklemede korunur
     _yukle_recete(istemci)
     assert istemci.get(f"{A}/smm/receteler/03-2").json()["asama"] == 40
+
+
+# ---------------------------------------------------------------- BOMT05 ürün ağacı raporu ('FINALLIST'): kısmi yükleme
+from tests.backend.test_urun_agaci_finallist import finallist  # noqa: E402
+
+
+def test_finallist_onizle_ve_kismi_yukle(istemci):  # noqa: F811
+    # önce TBLRESULT dökümü: 4 ürün (01-1, 02-1, 03-1, 03-2)
+    assert istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("Reçete.xlsx", _canias())}).status_code == 200
+    r = istemci.post(f"{A}/smm/receteler/onizle", files={"dosya": ("BOMT05_FINALLIST.xlsx", finallist())})
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["bicim"] == "finallist" and o["kapsam"] == "kismi"
+    assert o["urun_sayisi"] == 3                       # 03-1, 02-1, 16-1
+    assert o["eklenecek_urun"] == 1                    # 16-1 yeni
+    assert o["degisecek_urun"] == 2                    # 03-1 ve 02-1 içerik olarak farklı
+    assert o["kalkacak_urun"] == 0                     # 01-1 ve 03-2 dosyada yok ama kalkmaz
+    assert any("fire" in u.lower() for u in o["uyarilar"])
+    assert any("yalnız dosyadaki" in u for u in o["uyarilar"])
+    # yükleme: onay istemez, diğer ürünler durur
+    r = istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("BOMT05_FINALLIST.xlsx", finallist())})
+    assert r.status_code == 200, r.text
+    kayitlar = istemci.get(f"{A}/smm/receteler").json()["kayitlar"]
+    assert {x["ana_kod"] for x in kayitlar} == {"01-1", "02-1", "03-1", "03-2", "16-1"}
+    d = istemci.get(f"{A}/smm/receteler/16-1").json()
+    assert D_(d["alternatifler"][0]["satirlar"][0]["miktar"]) == D_("0.95")
+    # dosyada yalnız '00' alternatifi var: 03-1'in '01' alternatifi korunur
+    assert next(x for x in kayitlar if x["ana_kod"] == "03-1")["alternatifler"] == ["00", "01"]
+
+
+def test_finallist_tek_urun_dosyasi_digerlerini_silmez(istemci):  # noqa: F811
+    assert istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("Reçete.xlsx", _canias(ekstra=True))}).status_code == 200
+    once = {x["ana_kod"] for x in istemci.get(f"{A}/smm/receteler").json()["kayitlar"]}
+    assert len(once) == 5
+    r = istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("BOMT05_FINALLIST.xlsx", finallist())})
+    assert r.status_code == 200, r.text                # 409 satir_kaybi_onayi DEĞİL
+    sonra = {x["ana_kod"] for x in istemci.get(f"{A}/smm/receteler").json()["kayitlar"]}
+    assert once <= sonra
+
+
+def test_finallist_yuklemesi_geri_alinir(istemci):  # noqa: F811
+    istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("Reçete.xlsx", _canias())})
+    istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("BOMT05_FINALLIST.xlsx", finallist())})
+    assert istemci.post(f"{A}/smm/receteler/son-yuklemeyi-geri-al").status_code == 200
+    v = istemci.get(f"{A}/smm/receteler").json()
+    assert {x["ana_kod"] for x in v["kayitlar"]} == {"01-1", "02-1", "03-1", "03-2"}
+    assert next(x for x in v["kayitlar"] if x["ana_kod"] == "03-1")["alternatifler"] == ["00", "01"]
+
+
+def test_tblresult_yanitinda_bicim_ve_kapsam(istemci):  # noqa: F811
+    o = istemci.post(f"{A}/smm/receteler/onizle", files={"dosya": ("Reçete.xlsx", _canias())}).json()
+    assert o["bicim"] == "tblresult" and o["kapsam"] == "tam"

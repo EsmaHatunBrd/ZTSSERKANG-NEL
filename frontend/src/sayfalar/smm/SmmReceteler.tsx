@@ -88,8 +88,9 @@ function YuklemeKarti() {
         <div>
           <h2 className="text-base font-semibold">Canias ürün ağacı dökümünü yükle</h2>
           <p className="text-sm text-muted-foreground">
-            Canias'tan alınan reçete dökümü (TBLRESULT). Tüm reçeteler dosyadakilerle değiştirilir; ürünlerde seçtiğiniz alternatif korunur.
-            Önce önizleyin.
+            Canias'tan alınan reçete dökümü (TBLRESULT) ya da ürün ağacı raporu (BOMT05 / FINALLIST). Dökümde tüm reçeteler dosyadakilerle
+            değiştirilir; ürün ağacı raporunda yalnız dosyadaki ürünler güncellenir. Ürünlerde seçtiğiniz alternatif korunur. Önce
+            önizleyin.
           </p>
         </div>
       </div>
@@ -127,6 +128,11 @@ function YuklemeKarti() {
       {o && !yukle.data && (
         <div role="region" aria-label="Önizleme" className="flex flex-col gap-3 rounded-xl bg-muted/60 px-4 py-3">
           <OnizlemeOzeti o={o} />
+          {o.kapsam === "kismi" && (
+            <p className="rounded-md border border-dashed px-3 py-2 text-sm">
+              Yalnız dosyadaki {o.urun_sayisi} ürün güncellenecek; diğer reçetelere dokunulmaz.
+            </p>
+          )}
           <YuklemeOzetiKutusu
             baslik="Canias ürün ağacı — sorunlu satırlar"
             ozet={{

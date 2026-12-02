@@ -30,8 +30,9 @@ def sorunlu(satir: int | None, kod, alan: str | None, deger, neden: str) -> dict
 
 def ozet(okunan: int = 0, yeni: int = 0, degisen: int = 0, ayni: int = 0, silinecek: int = 0, atlanan: int = 0,
          sorunlu_satirlar: list[dict] | None = None, uyarilar: list[str] | None = None) -> dict:
+    from .excel_ortak import tahminleri_al   # akıllı eşlemeyle tanınan sütunlar hiçbir zaman sessiz kalmaz: uyarıların başına eklenir
     return {"okunan": okunan, "yeni": yeni, "degisen": degisen, "ayni": ayni, "silinecek": silinecek, "atlanan": atlanan,
-            "sorunlu": list(sorunlu_satirlar or []), "uyarilar": list(uyarilar or [])}
+            "sorunlu": list(sorunlu_satirlar or []), "uyarilar": tahminleri_al() + list(uyarilar or [])}
 
 
 # ---------------------------------------------------------------- esnek sayfa seçimi

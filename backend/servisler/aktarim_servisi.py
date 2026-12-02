@@ -127,10 +127,10 @@ def _uretim_sayisi(v, alan: str):
 def uretim_oku(wb) -> dict:
     """Üretim Adetleri sayfası (başlıklar adla, esnek). Başlığın hemen altındaki birim satırı ('(adet)', '(saat)') atlanır.
     Dönüş: {"satirlar": [...], "sorunlu": [...], "okunan": n}. Sayısı okunamayan satır sorunludur, yazılmaz."""
-    from .excel_ortak import baslik_satirini_bul
+    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi
     from .yukleme_guvenligi import sorunlu as sorunlu_satir
     hepsi = list(wb[SAYFA_URETIM].iter_rows(values_only=True))
-    e = baslik_satirini_bul(iter(hepsi), uretim_alanlari(), ne="üretim adetleri dosyası")
+    e = baslik_satirini_bul(iter(hepsi), uretim_alanlari(), ne="üretim adetleri dosyası", akilli=True)
     if e.sutun.get("urun_kodu") == 0 and e.sutun.get("hedef_uretim") == 6:
         for a, i in _URETIM_KLASIK.items():
             e.sutun.setdefault(a, i)
@@ -145,6 +145,8 @@ def uretim_oku(wb) -> dict:
         kod = hucre(r, "urun_kodu")
         if kod is None or not str(kod).strip():
             continue
+        if baslik_tekrari_mi(r, hepsi[e.satir - 1], e.sutun):
+            continue   # çok sayfalı dökümde araya giren başlık satırı
         kod = str(kod).strip()
         okunan += 1
         satir = {"satir": no, "urun_kodu": kod, "urun_ad": str(hucre(r, "urun_ad") or "").strip()}
