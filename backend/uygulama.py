@@ -17,6 +17,7 @@ from .api import duzenleme_kilidi
 from .api import onay_ciktisi
 from .api import sablonlar
 from .api import musavir_excel
+from .api import toplu_yukleme
 from .api.bagimliliklar import kimlik_denetle
 
 
@@ -36,6 +37,7 @@ def onbellegi_temizlemeli_mi(yontem: str, yol: str) -> bool:
         return False
     yol = yol.rstrip("/")
     return not (yol.endswith("/hesapla") or yol == "/api/v1/import/fiyat-listesi" or yol.startswith("/api/v1/onay-ciktisi/")
+                or yol == "/api/v1/toplu-yukleme/tani"
                 or yol == "/api/v1/sablonlar/sorunlu-satirlar.xlsx")
 
 
@@ -68,6 +70,7 @@ def uygulama_olustur(oturum_bagimliligi=None, giris_zorunlu: bool | None = None)
     app.include_router(onay_ciktisi.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
     app.include_router(sablonlar.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
     app.include_router(musavir_excel.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
+    app.include_router(toplu_yukleme.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
     if oturum_bagimliligi is not None:
         app.dependency_overrides[oturum_ver] = oturum_bagimliligi
 

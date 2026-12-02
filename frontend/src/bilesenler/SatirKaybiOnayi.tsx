@@ -21,13 +21,15 @@ export function satirKaybi(e: unknown): SatirKaybi | null {
 
 interface Props {
   kayip: SatirKaybi;
+  /** Birden çok dosya sırayla yüklenirken hangi dosya için sorulduğu. */
+  dosyaAdi?: string;
   bekliyor?: boolean;
   onOnayla: () => void;
   onVazgec: () => void;
 }
 
 /** "N kalem silinecek. Emin misiniz?" diyaloğu. */
-export function SatirKaybiOnayi({ kayip, bekliyor = false, onOnayla, onVazgec }: Props) {
+export function SatirKaybiOnayi({ kayip, dosyaAdi, bekliyor = false, onOnayla, onVazgec }: Props) {
   return (
     <OnayDiyalogu
       baslik={`${kayip.silinecek} kalem silinecek. Emin misiniz?`}
@@ -36,6 +38,11 @@ export function SatirKaybiOnayi({ kayip, bekliyor = false, onOnayla, onVazgec }:
       onOnayla={onOnayla}
       onVazgec={onVazgec}
     >
+      {dosyaAdi && (
+        <p>
+          Dosya: <b>{dosyaAdi}</b>
+        </p>
+      )}
       <p>
         Yeni dosyada {kayip.yeni} satır var, mevcut veride {kayip.mevcut}. Yüklerseniz {kayip.silinecek} kalem silinecek.
       </p>

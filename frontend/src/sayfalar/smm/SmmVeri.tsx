@@ -204,27 +204,30 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
 /**
  * Canias Alımlar raporunda: masraflar alım tutarına dahil mi. Varsayılan "Evet" (en olası kural; doğrulanmalı); kullanıcı "Hayır" seçebilir.
  */
-function MasrafSecimi({
+export function MasrafSecimi({
   secim,
   dahilSecilebilir,
   tutar,
   onSec,
+  ad = "masraf_dahil",
 }: {
   secim: boolean;
   dahilSecilebilir: boolean;
   tutar: string | null;
   onSec: (x: boolean) => void;
+  /** Radyo grubunun adı (aynı sayfada birden çok seçim varsa ayrı olmalı). */
+  ad?: string;
 }) {
   return (
     <fieldset className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-sm">
       <legend className="px-1 font-medium">Masraflar alım tutarına dahil edilsin mi?</legend>
       <span className="flex flex-wrap items-center gap-4">
         <label className={cn("flex items-center gap-1.5", !dahilSecilebilir && "text-muted-foreground")}>
-          <input type="radio" name="masraf_dahil" checked={secim === true} disabled={!dahilSecilebilir} onChange={() => onSec(true)} />
+          <input type="radio" name={ad} checked={secim === true} disabled={!dahilSecilebilir} onChange={() => onSec(true)} />
           Evet{tutar !== null && ` (+${paraBicimle(tutar, "TL")})`}
         </label>
         <label className="flex items-center gap-1.5">
-          <input type="radio" name="masraf_dahil" checked={secim === false} onChange={() => onSec(false)} />
+          <input type="radio" name={ad} checked={secim === false} onChange={() => onSec(false)} />
           Hayır
         </label>
       </span>

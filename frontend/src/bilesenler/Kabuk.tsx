@@ -11,6 +11,7 @@ import {
   Factory,
   FileSpreadsheet,
   FileText,
+  FolderUp,
   GitCompareArrows,
   Handshake,
   History,
@@ -165,6 +166,13 @@ export const SMM_MENU_GRUPLARI: MenuGrubu[] = [
     ogeler: [
       { yol: "/", etiket: "Ana Sayfa", son: true, simge: House },
       { yol: "/smm", etiket: "Dönemler", son: true, simge: CalendarRange, aciklama: "SMM Excel'ini yükle, aylık dönemleri yönet" },
+      {
+        yol: "/smm/dosya-yukle",
+        etiket: "Dosya Yükle",
+        son: false,
+        simge: FolderUp,
+        aciklama: "Excel'leri birlikte bırak; uygulama tanıyıp doğru yere yüklesin",
+      },
       {
         yol: "/smm/veri",
         etiket: "Veri Girişi",

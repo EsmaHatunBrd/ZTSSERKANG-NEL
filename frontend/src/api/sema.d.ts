@@ -3505,6 +3505,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/toplu-yukleme/tani": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tani
+         * @description Her dosya için: ne olarak tanındı, hangi ekrana gider, bu sayfadan yüklenebilir mi. Tanınmayan dosya hata değildir:
+         *     `taninan=false`, `neden`, görülen sayfalar ve başlıklarla döner. Hiçbir şey kaydedilmez.
+         */
+        post: operations["tani_api_v1_toplu_yukleme_tani_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4462,6 +4483,11 @@ export interface components {
              * @default false
              */
             onay: boolean;
+        };
+        /** Body_tani_api_v1_toplu_yukleme_tani_post */
+        Body_tani_api_v1_toplu_yukleme_tani_post: {
+            /** Dosyalar */
+            dosyalar: string[];
         };
         /** Body_uretim_onizle_api_v1_aktarim_uretim_adetleri_onizle_post */
         Body_uretim_onizle_api_v1_aktarim_uretim_adetleri_onizle_post: {
@@ -9575,6 +9601,69 @@ export interface components {
             /** Ayni */
             ayni: number;
         };
+        /** TanimaSecenegi */
+        TanimaSecenegi: {
+            /** Ad */
+            ad: string;
+            /** Ekran */
+            ekran: string;
+            /** Ekran Adi */
+            ekran_adi: string;
+        };
+        /** TanimaSonucu */
+        TanimaSonucu: {
+            /** Dosya */
+            dosya: string;
+            /** Taninan */
+            taninan: boolean;
+            /** Tur */
+            tur?: string | null;
+            /** Ad */
+            ad?: string | null;
+            /** Bicim */
+            bicim?: string | null;
+            /** Alan */
+            alan?: ("smm" | "fiyat") | null;
+            /** Ekran */
+            ekran?: string | null;
+            /** Ekran Adi */
+            ekran_adi?: string | null;
+            /** Kaynak */
+            kaynak?: string | null;
+            yukleme?: components["schemas"]["YuklemeTarifi"] | null;
+            /**
+             * Gereken
+             * @default []
+             */
+            gereken: string[];
+            /**
+             * Notlar
+             * @default []
+             */
+            notlar: string[];
+            /**
+             * Secenekler
+             * @default []
+             */
+            secenekler: components["schemas"]["TanimaSecenegi"][];
+            /** Neden */
+            neden?: string | null;
+            /**
+             * Sayfalar
+             * @default []
+             */
+            sayfalar: string[];
+            /**
+             * Basliklar
+             * @default []
+             */
+            basliklar: string[];
+        };
+        /** TanimaYaniti */
+        TanimaYaniti: {
+            /** Dosyalar */
+            dosyalar: components["schemas"]["TanimaSonucu"][];
+        };
         /** TeklifCikis */
         TeklifCikis: {
             /** Id */
@@ -10344,6 +10433,16 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+        };
+        /** YuklemeTarifi */
+        YuklemeTarifi: {
+            /**
+             * Tip
+             * @enum {string}
+             */
+            tip: "smm_recete" | "smm_kaynak";
+            /** Kaynak */
+            kaynak?: string | null;
         };
         /** ZamEtkisiCikis */
         ZamEtkisiCikis: {
@@ -19997,6 +20096,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    tani_api_v1_toplu_yukleme_tani_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_tani_api_v1_toplu_yukleme_tani_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TanimaYaniti"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
