@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CircleCheck, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Columns3, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
 import { hataMetni, hataMetniVarsa } from "@/api/istemci";
 import { useSmmReceteOnizle, useSmmReceteYukle, useSmmVeriOnizle, useSmmVeriYukle } from "@/api/sorgular/smm";
 import { EN_COK_DOSYA, useTopluTani } from "@/api/sorgular/topluYukleme";
@@ -27,9 +27,11 @@ import {
   type FiyatOnizlemeSonucu,
   type SatirHatasi,
 } from "./dosyaYukleFiyat";
+import { KayitliEslemeler } from "./KayitliEslemeler";
 import { DonemSecici, SECIM_SINIFI, useSmmDonemSecimi } from "./ortak";
 import { SmmDuzenlemeKilidi, useSmmYazabilir } from "./SmmDuzenlemeKilidi";
 import { MasrafSecimi } from "./SmmVeri";
+import { ESLEME_YETKI_METNI, SutunEslemeDiyalogu } from "./SutunEslemeDiyalogu";
 
 type VeriOnizleme = Awaited<ReturnType<ReturnType<typeof useSmmVeriOnizle>["mutateAsync"]>>;
 
@@ -137,6 +139,9 @@ function receteOzeti(o: SmmAnaReceteOnizleme): YuklemeOzetiT {
 
 const BAGLANTI = "font-medium text-primary underline underline-offset-4";
 
+/** Dosya kullanıcının kaydettiği sütun eşlemesiyle mi okundu (sunucu bunu yalnız `notlar` metniyle bildirir). */
+const kayitliEslemeyle = (t: TanimaSonucu) => t.taninan && t.notlar.some((n) => n.includes("kayıtlı eşlemeyle okundu"));
+
 function Rozet({ ton, children }: { ton: Ton; children: string }) {
   return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TON_SINIFI[ton])}>{children}</span>;
 }
@@ -154,6 +159,8 @@ export default function SmmDosyaYukle() {
   const donemKilitli = Boolean(secili?.kilitli);
 
   const tani = useTopluTani();
+  // Eşleme kaydedilince yalnız o dosya yeniden tanınır (ayrı istek durumu: bırakma alanı "tanınıyor" görünmez).
+  const yenidenTani = useTopluTani().mutateAsync;
   const receteOnizle = useSmmReceteOnizle().mutateAsync;
   const veriOnizle = useSmmVeriOnizle(donemId).mutateAsync;
   const receteYukle = useSmmReceteYukle().mutateAsync;
@@ -190,6 +197,8 @@ export default function SmmDosyaYukle() {
   const [onayAcik, setOnayAcik] = useState(false);
   const [calisiyor, setCalisiyor] = useState(false);
   const [soru, setSoru] = useState<Soru | null>(null);
+  const [eslemeId, setEslemeId] = useState<number | null>(null);
+  const [eslemeSonrasi, setEslemeSonrasi] = useState<Record<number, boolean>>({});
 
   // Her dosyanın girdileri: neden (satırda yazılmadıysa sayfadaki ortak neden), geçerlilik tarihi (varsayılan bugün) ve önizleme hedefi.
   const girdiler = useMemo(
@@ -254,6 +263,17 @@ export default function SmmDosyaYukle() {
   function cikar(id: number) {
     baslatilan.current.delete(id);
     setSatirlar((eski) => eski.filter((s) => s.id !== id));
+  }
+
+  /** Sütun eşlemesi kaydedildi: yalnız o dosya yeniden tanınır; tanınırsa normal akışa (önizleme, Hazır, Hepsini yükle) girer. */
+  async function eslemeKaydedildi(s: Satir) {
+    const v = await yenidenTani([s.dosya]);
+    const t = v.dosyalar[0];
+    if (v.dosyalar.length !== 1 || !t) throw new Error("Sunucu dosya için yanıt vermedi. Lütfen tekrar deneyin.");
+    baslatilan.current.delete(s.id);
+    setSatirlar((eski) => eski.map((x) => (x.id === s.id ? { ...x, t } : x)));
+    setEslemeSonrasi((m) => ({ ...m, [s.id]: true }));
+    setEslemeId(null);
   }
 
   const yuklendi = (id: number) => sonuclar[id]?.durum === "yuklendi";
@@ -381,6 +401,7 @@ export default function SmmDosyaYukle() {
   }
 
   const yuklenenSayisi = satirlar.filter((s) => yuklendi(s.id)).length;
+  const eslemeSatiri = satirlar.find((s) => s.id === eslemeId) ?? null;
 
   return (
     <section className="flex flex-col gap-5">
@@ -539,6 +560,7 @@ export default function SmmDosyaYukle() {
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                     <FileSpreadsheet className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-48 flex-1 font-medium [overflow-wrap:anywhere]">{s.dosya.name}</span>
+                    {kayitliEslemeyle(t) && <Rozet ton="gri">kayıtlı eşleme</Rozet>}
                     <Rozet ton={d.ton}>{d.etiket}</Rozet>
                     <Button
                       type="button"
@@ -577,6 +599,7 @@ export default function SmmDosyaYukle() {
                     </dl>
                   ) : (
                     <div className="flex flex-col gap-1 text-sm">
+                      {eslemeSonrasi[s.id] && <p className="font-medium">Eşleme kaydedildi ancak dosya yine tanınmadı:</p>}
                       <p>{t.neden ?? "Bu dosya biçimi henüz tanınmıyor."}</p>
                       {t.sayfalar.length > 0 && (
                         <p className="text-muted-foreground">
@@ -587,6 +610,24 @@ export default function SmmDosyaYukle() {
                         <p className="text-muted-foreground">
                           Görülen başlıklar: <span className="text-foreground">{t.basliklar.join(", ")}</span>
                         </p>
+                      )}
+                      {t.eslenebilir && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Sütunları eşle — ${s.dosya.name}`}
+                            disabled={calisiyor}
+                            onClick={() => setEslemeId(s.id)}
+                          >
+                            <Columns3 className="size-3.5" aria-hidden /> Sütunları eşle
+                          </Button>
+                          <span className="text-muted-foreground">
+                            Dosyanın ne olduğunu ve hangi sütunun ne anlama geldiğini siz söyleyebilirsiniz
+                            {smmYazabilir ? "." : ` (${ESLEME_YETKI_METNI.toLocaleLowerCase("tr")}).`}
+                          </span>
+                        </div>
                       )}
                     </div>
                   )}
@@ -839,6 +880,17 @@ export default function SmmDosyaYukle() {
         </>
       )}
 
+      <KayitliEslemeler silebilir={smmYazabilir} />
+
+      {eslemeSatiri && (
+        <SutunEslemeDiyalogu
+          key={eslemeSatiri.id}
+          dosya={eslemeSatiri.dosya}
+          kaydedebilir={smmYazabilir}
+          onKaydedildi={() => eslemeKaydedildi(eslemeSatiri)}
+          onKapat={() => setEslemeId(null)}
+        />
+      )}
       {onayAcik && !yazmaKilitli && (
         <OnayDiyalogu
           baslik={`${hazirlar.length} dosya yüklensin mi?`}

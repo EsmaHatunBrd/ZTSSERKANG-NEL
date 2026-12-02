@@ -42,6 +42,7 @@ const YAZMA_DEGIL = [
   /\/onay-ciktisi\/(fiyat|smm)$/,
   /\/import\/excel-tam\/musavir-sablonu\/onizle$/,
   /\/toplu-yukleme\/tani$/,
+  /\/toplu-yukleme\/esleme\/oner$/,
 ];
 
 export const KULLANICI_YOK_MESAJI = "Önce üst bardan adınızı girin";
@@ -75,7 +76,14 @@ export function yanitDinle(dinleyici: (b: YanitBilgisi) => void): () => void {
 }
 
 /** Hesaplama, önizleme ve onay çıktısı POST'ları veri yazmaz. */
-const SALT_OKUNUR_POST = [/\/hesapla$/, /\/onizle$/, /\/toplu-yukleme\/tani$/, /\/import\/fiyat-listesi$/, /\/onay-ciktisi\/(fiyat|smm)$/];
+const SALT_OKUNUR_POST = [
+  /\/hesapla$/,
+  /\/onizle$/,
+  /\/toplu-yukleme\/tani$/,
+  /\/toplu-yukleme\/esleme\/oner$/,
+  /\/import\/fiyat-listesi$/,
+  /\/onay-ciktisi\/(fiyat|smm)$/,
+];
 
 function yanitiBildir(request: Request, response: Response): void {
   if (yanitDinleyicileri.size === 0) return;

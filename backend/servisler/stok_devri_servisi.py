@@ -287,7 +287,7 @@ def _sablon_oku(wb) -> tuple[dict[str, str | None], list[dict], list[dict]]:
     if not satirlar_ham:
         raise DogrulamaHatasi("Dosya boş; mevcut veri değiştirilmedi.", kod="bos_dosya")
     alanlar = [Alan(a, (a,) + ESANLAMLAR.get(a, ()), zorunlu=a in ZORUNLU_SUTUNLAR) for a in SUTUNLAR]
-    e = baslik_satirini_bul(iter(satirlar_ham), alanlar, ne="stokta kalan dosyası", akilli=True)
+    e = baslik_satirini_bul(iter(satirlar_ham), alanlar, ne="stokta kalan dosyası", akilli=True, okuyucu="stokta_kalan")
     baslik = satirlar_ham[e.satir - 1]
     sutunlar = {a: (None if a not in e.sutun else str(baslik[e.sutun[a]])) for a in SUTUNLAR}
     yer = dict(e.sutun)

@@ -130,7 +130,7 @@ def uretim_oku(wb) -> dict:
     from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi
     from .yukleme_guvenligi import sorunlu as sorunlu_satir
     hepsi = list(wb[SAYFA_URETIM].iter_rows(values_only=True))
-    e = baslik_satirini_bul(iter(hepsi), uretim_alanlari(), ne="üretim adetleri dosyası", akilli=True)
+    e = baslik_satirini_bul(iter(hepsi), uretim_alanlari(), ne="üretim adetleri dosyası", akilli=True, okuyucu="uretim_adetleri")
     if e.sutun.get("urun_kodu") == 0 and e.sutun.get("hedef_uretim") == 6:
         for a, i in _URETIM_KLASIK.items():
             e.sutun.setdefault(a, i)

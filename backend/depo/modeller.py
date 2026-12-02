@@ -475,6 +475,20 @@ class ExcelSablonu(Base, Ortak):
     icerik: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class DosyaEslemesi(Base, Ortak):
+    """Kullanıcının bir Excel yüklemesinde elle yaptığı sütun eşlemesi: aynı başlıklarla gelen dosya bir daha sormadan okunur.
+    KVKK: yalnız BAŞLIK ADLARI tutulur; dosya içeriği (hücre değeri) burada yer almaz. Okuyucu + başlık imzası başına tek kayıt.
+    `harita`: alan adı → başlığın normalize anahtarı (excel_ortak.baslik_anahtari); `basliklar`: alan adı → kullanıcının gördüğü
+    özgün başlık metni (yalnız gösterim). `olusturan`: son kaydeden."""
+    __tablename__ = "dosya_eslemesi"
+    __table_args__ = (UniqueConstraint("okuyucu", "baslik_imzasi"),)
+    okuyucu: Mapped[str] = mapped_column(String(40), index=True)
+    baslik_imzasi: Mapped[str] = mapped_column(String(2000))
+    harita: Mapped[dict] = mapped_column(JSON)
+    basliklar: Mapped[dict] = mapped_column(JSON)
+    guncelleme_zamani: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class SmmAlternatifSecimi(Base, Ortak):
     """Ürün için hesapta kullanılacak reçete alternatifi (yoksa '00')."""
     __tablename__ = "smm_alternatif_secimi"

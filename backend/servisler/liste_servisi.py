@@ -263,7 +263,8 @@ def _satir(no: int, ham: dict) -> dict:
 
 
 def dosya_oku(icerik: bytes, dosya_adi: str = "") -> list[dict]:
-    return satis_okuyucu.oku(icerik, dosya_adi, basliklar=BASLIKLAR, satir_fn=_satir, istege_bagli=ISTEGE_BAGLI, sablon="liste_fiyatlari")
+    return satis_okuyucu.oku(icerik, dosya_adi, basliklar=BASLIKLAR, satir_fn=_satir, istege_bagli=ISTEGE_BAGLI, sablon="liste_fiyatlari",
+                              okuyucu="liste_fiyatlari")
 
 
 def onizle(s: Session, satirlar: list[dict]) -> dict:

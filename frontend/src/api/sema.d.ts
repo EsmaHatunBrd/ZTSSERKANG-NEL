@@ -3602,6 +3602,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/toplu-yukleme/okuyucular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Okuyucular
+         * @description Sütun eşlemesi yapılabilecek dosya türleri ve bekledikleri alanlar (başlık adlarıyla okunan düz tablolar).
+         */
+        get: operations["okuyucular_api_v1_toplu_yukleme_okuyucular_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/toplu-yukleme/esleme/oner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Esleme Oner
+         * @description Başlığı tanınmayan dosya için: sütunlar (başlık, birkaç örnek değer, tür tahmini) ve her alan için önerilen sütun.
+         *     Hiçbir şey yazmaz; örnek değerler yalnız bu yanıtta döner. `baslik_satiri` verilmezse başlık satırı tahmin edilir.
+         */
+        post: operations["esleme_oner_api_v1_toplu_yukleme_esleme_oner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/toplu-yukleme/eslemeler": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eslemeler */
+        get: operations["eslemeler_api_v1_toplu_yukleme_eslemeler_get"];
+        put?: never;
+        /**
+         * Esleme Kaydet
+         * @description Kullanıcının yaptığı sütun eşlemesini kaydeder; aynı başlıklarla gelen dosya bundan sonra sormadan okunur (önizlemede not
+         *     düşer). Yalnız başlık adları saklanır. Aynı okuyucu ve aynı başlıklar için kayıt varsa güncellenir.
+         */
+        post: operations["esleme_kaydet_api_v1_toplu_yukleme_eslemeler_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/toplu-yukleme/eslemeler/{kimlik}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Esleme Sil */
+        delete: operations["esleme_sil_api_v1_toplu_yukleme_eslemeler__kimlik__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4404,6 +4484,15 @@ export interface components {
             /** Toplam Fark */
             toplam_fark: string | null;
         };
+        /** Body_esleme_oner_api_v1_toplu_yukleme_esleme_oner_post */
+        Body_esleme_oner_api_v1_toplu_yukleme_esleme_oner_post: {
+            /** Dosya */
+            dosya: string;
+            /** Okuyucu */
+            okuyucu: string;
+            /** Baslik Satiri */
+            baslik_satiri?: number | null;
+        };
         /** Body_excel_tam_api_v1_import_excel_tam_post */
         Body_excel_tam_api_v1_import_excel_tam_post: {
             /** Dosya */
@@ -4956,6 +5045,63 @@ export interface components {
              * @enum {string}
              */
             durum: "altinda" | "ustunde";
+        };
+        /** EslemeCikis */
+        EslemeCikis: {
+            /** Kimlik */
+            kimlik: number;
+            /** Okuyucu */
+            okuyucu: string;
+            /** Okuyucu Adi */
+            okuyucu_adi: string;
+            /** Ekran Adi */
+            ekran_adi?: string | null;
+            /** Basliklar */
+            basliklar: {
+                [key: string]: string;
+            };
+            /** Gorunen */
+            gorunen: {
+                [key: string]: string;
+            };
+            /** Olusturan */
+            olusturan: string;
+            /**
+             * Tarih
+             * Format: date-time
+             */
+            tarih: string;
+        };
+        /** EslemeGiris */
+        EslemeGiris: {
+            /** Okuyucu */
+            okuyucu: string;
+            /** Harita */
+            harita: {
+                [key: string]: string;
+            };
+            /** Basliklar */
+            basliklar?: string[] | null;
+        };
+        /** EslemeListesi */
+        EslemeListesi: {
+            /** Kayitlar */
+            kayitlar: components["schemas"]["EslemeCikis"][];
+        };
+        /** EslemeOnerisi */
+        EslemeOnerisi: {
+            /** Okuyucu */
+            okuyucu: string;
+            /** Okuyucu Adi */
+            okuyucu_adi: string;
+            /** Sayfa */
+            sayfa?: string | null;
+            /** Baslik Satiri */
+            baslik_satiri: number;
+            /** Sutunlar */
+            sutunlar: components["schemas"]["OneriSutunu"][];
+            /** Alanlar */
+            alanlar: components["schemas"]["OneriAlani"][];
         };
         /** FireKuraliCikis */
         FireKuraliCikis: {
@@ -6512,6 +6658,38 @@ export interface components {
             /** Toplam */
             toplam: number;
         };
+        /** OkuyucuAlani */
+        OkuyucuAlani: {
+            /** Ad */
+            ad: string;
+            /** Gorunen */
+            gorunen: string;
+            /** Zorunlu */
+            zorunlu: boolean;
+            /**
+             * Tur
+             * @enum {string}
+             */
+            tur: "kod" | "sayi" | "tarih" | "para" | "birim" | "yil" | "metin";
+        };
+        /** OkuyucuListesi */
+        OkuyucuListesi: {
+            /** Okuyucular */
+            okuyucular: components["schemas"]["OkuyucuTanimi"][];
+        };
+        /** OkuyucuTanimi */
+        OkuyucuTanimi: {
+            /** Kimlik */
+            kimlik: string;
+            /** Ad */
+            ad: string;
+            /** Ekran */
+            ekran: string;
+            /** Ekran Adi */
+            ekran_adi: string;
+            /** Alanlar */
+            alanlar: components["schemas"]["OkuyucuAlani"][];
+        };
         /**
          * OnayCiktisiEkleri
          * @description Çıktıya eklenecek bölümler; hepsi varsayılan açık. `mutabakat` yalnız SMM çıktısında kullanılır.
@@ -6634,6 +6812,40 @@ export interface components {
             satirlar: components["schemas"]["OnemliMalzemeSatiri"][];
             /** Esik Icindeki Sayi */
             esik_icindeki_sayi: number;
+        };
+        /** OneriAlani */
+        OneriAlani: {
+            /** Ad */
+            ad: string;
+            /** Gorunen */
+            gorunen: string;
+            /** Zorunlu */
+            zorunlu: boolean;
+            /**
+             * Tur
+             * @enum {string}
+             */
+            tur: "kod" | "sayi" | "tarih" | "para" | "birim" | "yil" | "metin";
+            /** Onerilen Sira */
+            onerilen_sira?: number | null;
+            /** Oneri Nedeni */
+            oneri_nedeni?: ("tam" | "kayitli" | "benzer_ad" | "icerik") | null;
+        };
+        /** OneriSutunu */
+        OneriSutunu: {
+            /** Sira */
+            sira: number;
+            /** Baslik */
+            baslik: string;
+            /** Anahtar */
+            anahtar: string;
+            /**
+             * Ornekler
+             * @default []
+             */
+            ornekler: string[];
+            /** Tur Tahmini */
+            tur_tahmini?: ("kod" | "sayi" | "tarih" | "para" | "birim" | "yil" | "metin") | null;
         };
         /** OverrideGiris */
         OverrideGiris: {
@@ -9898,6 +10110,11 @@ export interface components {
              * @default []
              */
             basliklar: string[];
+            /**
+             * Eslenebilir
+             * @default false
+             */
+            eslenebilir: boolean;
         };
         /** TanimaYaniti */
         TanimaYaniti: {
@@ -20555,6 +20772,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    okuyucular_api_v1_toplu_yukleme_okuyucular_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkuyucuListesi"];
+                };
+            };
+        };
+    };
+    esleme_oner_api_v1_toplu_yukleme_esleme_oner_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_esleme_oner_api_v1_toplu_yukleme_esleme_oner_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EslemeOnerisi"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    eslemeler_api_v1_toplu_yukleme_eslemeler_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EslemeListesi"];
+                };
+            };
+        };
+    };
+    esleme_kaydet_api_v1_toplu_yukleme_eslemeler_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kullanici"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EslemeGiris"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EslemeCikis"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+        };
+    };
+    esleme_sil_api_v1_toplu_yukleme_eslemeler__kimlik__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kullanici"?: string | null;
+            };
+            path: {
+                kimlik: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HataGovdesi"];
                 };
             };
         };

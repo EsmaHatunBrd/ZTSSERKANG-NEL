@@ -24,7 +24,8 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .excel_ortak import Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, sablon_denetle, tahminleri_al
+from .excel_ortak import (Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, kayitli_eslestir, sablon_denetle,
+                          tahminleri_al)
 from .hatalar import DogrulamaHatasi
 
 YARDIMCI_SAYFALAR = {baslik_anahtari(x) for x in (KIMLIK_SAYFASI, "Örnek", "Açıklama")}   # şablonun okunmayan sayfaları
@@ -59,6 +60,13 @@ class Tanim:
 
     def sutun(self, ad: str) -> Sutun:
         return next(s for s in self.sutunlar if s.ad == ad)
+
+    @property
+    def okuyucu(self) -> str:
+        """Kayıtlı sütun eşlemesi için kararlı okuyucu kimliği. İki mizan aynı sütunları taşır: kimliği paylaşırlar."""
+        if self.kimlik == "canias_urun_agaci":
+            return "urun_agaci"
+        return "smm:mizan" if self.kimlik.endswith("_mizan") else f"smm:{self.kimlik}"
 
 
 @dataclass
@@ -187,6 +195,10 @@ def baslik_bul(satirlar: list[tuple], t: Tanim, digerleri: list[Tanim]) -> tuple
         if _adla_eslesir(satirlar, o):
             raise DogrulamaHatasi(f"Bu dosya {o.ad} dosyası gibi görünüyor; burası {t.ad} yüklemesi. Doğru dosyayı seçtiğinizden emin olun.",
                                   {"gelen_kaynak": o.kimlik, "beklenen_kaynak": t.kimlik}, kod="yanlis_kaynak")
+    # 2b) kullanıcının bu kaynak için kaydettiği sütun eşlemesi (açık bir seçim: konumdan ve tahminden önce gelir); uyarıyla bildirilir
+    k = kayitli_eslestir(satirlar, t.alanlar, t.okuyucu)
+    if k is not None:
+        return k.satir, {**k.sutun, **_yerlestir(satirlar[k.satir - 1], t)}, list(k.tahminler)
     # 3) SMM Excel düzeni: kod sütunu bilinen yerinde
     kod = t.sutun(t.kod)
     if t.yedek_konum and kod.konum is not None:

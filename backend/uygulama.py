@@ -18,7 +18,7 @@ from .api import onay_ciktisi
 from .api import sablonlar
 from .api import musavir_excel
 from .api import toplu_yukleme
-from .api.bagimliliklar import kimlik_denetle
+from .api.bagimliliklar import kayitli_eslemeleri_bagla, kimlik_denetle
 
 
 BULUNAMADI_MESAJI = "Aranan sayfa ya da kayıt bulunamadı."
@@ -37,7 +37,7 @@ def onbellegi_temizlemeli_mi(yontem: str, yol: str) -> bool:
         return False
     yol = yol.rstrip("/")
     return not (yol.endswith("/hesapla") or yol == "/api/v1/import/fiyat-listesi" or yol.startswith("/api/v1/onay-ciktisi/")
-                or yol == "/api/v1/toplu-yukleme/tani"
+                or yol in ("/api/v1/toplu-yukleme/tani", "/api/v1/toplu-yukleme/esleme/oner")
                 or yol == "/api/v1/sablonlar/sorunlu-satirlar.xlsx")
 
 
@@ -63,14 +63,17 @@ def uygulama_olustur(oturum_bagimliligi=None, giris_zorunlu: bool | None = None)
     app.add_middleware(CORSMiddleware, allow_origins=kokenler, allow_methods=["*"], allow_headers=["*"])
     # Giriş ekranının uçları (giriş, çıkış, ben, şifre) denetimsiz; diğer tüm uçlar oturum ve rol denetiminden geçer.
     app.include_router(kimlik.acik_router, prefix="/api/v1")
+    # Her uçta: oturum / rol denetimi + kullanıcının kaydettiği sütun eşlemelerinin (tembel) bağlanması; Excel okuyan her uç aynı ortak
+    # eşleştiriciyi kullandığı için bağlam tek yerden kurulur. Sorgu yalnız başlığı adla tanınmayan bir dosya okunurken çalışır.
+    ortak = [Depends(kimlik_denetle), Depends(kayitli_eslemeleri_bagla, scope="function")]
     for r in (senaryolar, parametreler, malzemeler, gider, urunler, teklifler, fire, import_, disa_aktar, kapasite, satis, karsilastirma, aktarim, gunluk, kiyas, tutarlilik, kimlik, liste, analiz, smm, smm_stok, smm_mizan, stok_devri,
               fiyat_egilimi, yonetim, smm_rapor):
-        app.include_router(r.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
-    app.include_router(duzenleme_kilidi.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
-    app.include_router(onay_ciktisi.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
-    app.include_router(sablonlar.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
-    app.include_router(musavir_excel.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
-    app.include_router(toplu_yukleme.router, prefix="/api/v1", dependencies=[Depends(kimlik_denetle)])
+        app.include_router(r.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(duzenleme_kilidi.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(onay_ciktisi.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(sablonlar.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(musavir_excel.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(toplu_yukleme.router, prefix="/api/v1", dependencies=ortak)
     if oturum_bagimliligi is not None:
         app.dependency_overrides[oturum_ver] = oturum_bagimliligi
 

@@ -54,6 +54,12 @@ def main() -> None:
     from tests.backend.test_recete_agaci_aktarim import T_AGAC
     from tests.backend.test_urun_agaci_bicim_cesitleri import _t
     dosyalar["8-urun-agaci-dokumu-fiyat"] = _t(satirlar=T_AGAC)
+    # Başlıkları bilinen hiçbir ada benzemeyen, iki sayı sütunlu fiyat listesi: uygulama tahmin etmez, kullanıcı sütunları eşler
+    from tests.backend.test_urun_agaci_bicim_cesitleri import kitap
+    dosyalar["9-belirsiz-fiyat-listesi"] = kitap([("Liste", [
+        ["Stk", "Tanım", "Dvz", "Liste", "Net"],
+        ["99.10.001", "Test Taze Hıyar", "TL", 20, 18.5], ["99.11.001", "Test Tuz", "TL", 5, 4.2],
+        ["99.11.003", "Test Sitrik Asit", "USD", 2.5, 2.1], ["99.20.001", "Test Kavanoz 370 ml", "TL", 7, 6.4]])])
     for ad, icerik in dosyalar.items():
         (HEDEF / f"{ad}{UZANTI}").write_bytes(icerik)
     print("hazir:", HEDEF)

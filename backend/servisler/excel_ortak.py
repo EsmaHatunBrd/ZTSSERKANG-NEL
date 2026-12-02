@@ -65,16 +65,22 @@ def sutunlari_eslestir(baslik_hucreleri, alanlar: list[Alan], satir: int = 1) ->
     return Eslesme(satir, sutun, eksik_z, eksik_i)
 
 
-def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str = "dosya", akilli: bool = False) -> Eslesme:
+def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str = "dosya", akilli: bool = False,
+                        okuyucu: str | None = None) -> Eslesme:
     """İlk `ilk_n` satırda en çok zorunlu alanı eşleyen satırı başlık sayar. Zorunlu alan eksikse anlaşılır hata verir.
     `satirlar`: hücre değerleri dizilerinin yinelenebiliri (ör. `ws.iter_rows(values_only=True)`).
-    `akilli`: adla tam eşleşme yoksa sütunlar adının benzerliğinden ve içeriğinden tanınmaya çalışılır (bkz. `akilli_eslestir`);
-    tanınanlar `Eslesme.tahminler` içinde ve `tahminleri_al()` ile bildirilir. Kararsız kalınırsa tahmin edilmez, hata verilir."""
+    `akilli`: adla tam eşleşme yoksa sırayla (1) kullanıcının bu `okuyucu` için KAYDETTİĞİ eşleme (bkz. `kayitli_eslestir`),
+    (2) adın benzerliği ve içerik (bkz. `akilli_eslestir`) denenir; tanınanlar `Eslesme.tahminler` içinde ve `tahminleri_al()` ile
+    bildirilir. Kararsız kalınırsa tahmin edilmez, hata verilir. `okuyucu`: çağıran okuyucunun kararlı kimliği (ör. `satis_gecmisi`)."""
     if akilli:
         satirlar = [list(r or ()) for _, r in zip(range(ilk_n + ORNEK_SATIR), satirlar)]
         try:
             return baslik_satirini_bul(satirlar, alanlar, ilk_n, ne)
         except DogrulamaHatasi as hata:
+            e = kayitli_eslestir(satirlar, alanlar, okuyucu, ilk_n)
+            if e is not None:
+                _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
+                return e
             e, adaylar = akilli_eslestir(satirlar, alanlar, ilk_n)
             if e is not None:
                 _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
@@ -109,6 +115,87 @@ def baslik_tekrari_mi(hucreler, baslik_hucreleri, sutun: dict[str, int]) -> bool
         return False
     return all(i < len(hucreler) and i < len(baslik_hucreleri) and baslik_anahtari(hucreler[i])
                and baslik_anahtari(hucreler[i]) == baslik_anahtari(baslik_hucreleri[i]) for i in yerler)
+
+
+# --- Kayıtlı eşleme: kullanıcının elle yaptığı ve kaydettiği sütun eşlemesi ------------------------------------------
+# Bu modül veritabanı bilmez. Kayıtlar istek başında bir bağlam değişkenine konur (bkz. servisler/dosya_eslemesi.baglam_kur);
+# değişken boşsa (testler, betikler) davranış kayıtlı eşleme yokmuş gibidir. Kayıtta YALNIZ başlık adları vardır, hücre değeri yoktur.
+
+@dataclass(frozen=True)
+class KayitliEsleme:
+    okuyucu: str                    # okuyucu kimliği (ör. "satin_alma", "smm:sayim")
+    harita: dict                    # alan adı → başlığın normalize anahtarı (baslik_anahtari)
+    kaydeden: str = ""
+    tarih: date | None = None
+
+
+# Aynı tabloyu okuyan okuyucular birbirinin kaydını kullanabilir (zorunlu alanları karşılıyorsa): fiyat listesi = satın alma listesi.
+OKUYUCU_ESLERI: dict[str, tuple[str, ...]] = {"satin_alma": ("satin_alma", "fiyat_listesi"), "fiyat_listesi": ("fiyat_listesi", "satin_alma")}
+_KAYITLI: contextvars.ContextVar = contextvars.ContextVar("excel_kayitli_eslemeler", default=None)
+
+
+def kayitli_eslemeleri_ayarla(kaynak) -> list:
+    """`kaynak`: KayitliEsleme listesi, listeyi döndüren (tembel) çağrılabilir ya da None. Dönen kutu ile sonradan boşaltılabilir
+    (`kutu[0] = None`). Çağrılabilir yalnız gerçekten gerekince (adla tam eşleşme olmayınca) BİR kez çağrılır."""
+    kutu = [kaynak]
+    _KAYITLI.set(kutu)
+    return kutu
+
+
+def kayitli_eslemeler() -> list[KayitliEsleme]:
+    kutu = _KAYITLI.get()
+    if not kutu or kutu[0] is None:
+        return []
+    if callable(kutu[0]):
+        kutu[0] = list(kutu[0]() or [])
+    return kutu[0]
+
+
+def kayitli_eslestir(satirlar, alanlar: list[Alan], okuyucu: str | None, ilk_n: int = 30, esler: bool = True) -> Eslesme | None:
+    """Kullanıcının `okuyucu` için kaydettiği eşlemelerden biri bu dosyaya uyuyorsa eşleşmeyi, uymuyorsa None döner.
+    Uyma koşulu: kayıttaki TÜM başlıklar aday başlık satırında var ve adla tam eşleşen sütunlarla birlikte bütün zorunlu alanlar
+    karşılanıyor. Adla tam eşleşen alan her zaman kazanır (kayıt o alanı ya da o sütunu değiştirmez). Kayıtla okunan her sütun
+    `Eslesme.tahminler`e not düşer; hiçbir eşleme sessiz yapılmaz. `esler=False`: yalnız tam bu okuyucunun kayıtları."""
+    if not okuyucu:
+        return None
+    gecerli = OKUYUCU_ESLERI.get(okuyucu, (okuyucu,)) if esler else (okuyucu,)
+    kayitlar = [k for k in kayitli_eslemeler() if k.okuyucu in gecerli and k.harita]
+    if not kayitlar:
+        return None
+    kayitlar.sort(key=lambda k: k.okuyucu != okuyucu)   # önce okuyucunun kendi kaydı (sıralama kararlı: yeni kayıt önce kalır)
+    alan = {a.ad: a for a in alanlar}
+    en_iyi: Eslesme | None = None
+    for i, hucreler in enumerate(satirlar, start=1):
+        if i > ilk_n:
+            break
+        hucreler = list(hucreler or ())
+        yer: dict[str, int] = {}
+        for j, h in enumerate(hucreler):
+            k = baslik_anahtari(h)
+            if k:
+                yer.setdefault(k, j)
+        for kayit in kayitlar:
+            if not all(v in yer for v in kayit.harita.values()):
+                continue
+            e = sutunlari_eslestir(hucreler, alanlar, i)
+            dolu = set(e.sutun.values())
+            notlar = []
+            for ad, anahtar in kayit.harita.items():
+                a, j = alan.get(ad), yer[anahtar]
+                if a is None or ad in e.sutun or j in dolu:
+                    continue   # bu okuyucuda olmayan alan; adla tam eşleşen alan / sütun kazanır
+                e.sutun[ad] = j
+                dolu.add(j)
+                kim = f"kaydeden: {kayit.kaydeden}" + (f", {kayit.tarih.strftime('%d.%m.%Y')}" if kayit.tarih else "")
+                notlar.append(f"'{str(hucreler[j]).strip()}' sütunu kayıtlı eşlemeyle okundu → {a.gorunen} ({kim}).")
+            if not notlar or any(a.zorunlu and a.ad not in e.sutun for a in alanlar):
+                continue
+            e.eksik_zorunlu = []
+            e.eksik_istege_bagli = [a.gorunen for a in alanlar if not a.zorunlu and a.ad not in e.sutun]
+            e.tahminler = notlar
+            if en_iyi is None or len(notlar) > len(en_iyi.tahminler):   # en çok sütunu açıklayan kayıt
+                en_iyi = e
+    return en_iyi
 
 
 # --- Akıllı eşleme: sütunu adının benzerliğinden ve içeriğinden tanıma ---------------------------------------------

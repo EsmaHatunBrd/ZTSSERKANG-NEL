@@ -130,9 +130,11 @@ ESANLAMLAR = {
 BASLIK_ARAMA_SATIRI = 30
 
 
-def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None, istege_bagli: tuple = (), ust: list | None = None) -> list[dict]:
+def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None, istege_bagli: tuple = (), ust: list | None = None,
+               okuyucu: str | None = None) -> list[dict]:
     """Başlık satırı + (satir_no, hücreler) üreteci -> çözümlenmiş satırlar. Tamamen boş satırlar atlanır.
     `basliklar`/`satir_fn`: başka bir tablo biçimi (ör. liste fiyatları) aynı okuyucuyla okunur; `istege_bagli` başlıklar eksik olabilir.
+    `okuyucu`: kayıtlı sütun eşlemesi için okuyucu kimliği (verilmezse varsayılan biçimde `satis_gecmisi`).
     Başlıklar esnektir (büyük/küçük, Türkçe harf, boşluk; ESANLAMLAR): ilk satır başlık değilse sonraki satırlarda (ilk 30) aranır."""
     from .excel_ortak import Alan, baslik_satirini_bul
     satir_fn = satir_fn or _satir
@@ -146,7 +148,8 @@ def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None,
             break
         adaylar.append((sonraki[0], list(sonraki[1])))
     try:
-        e = baslik_satirini_bul((h for _, h in adaylar), alanlar, ilk_n=BASLIK_ARAMA_SATIRI, ne="dosya", akilli=True)
+        e = baslik_satirini_bul((h for _, h in adaylar), alanlar, ilk_n=BASLIK_ARAMA_SATIRI, ne="dosya", akilli=True,
+                                okuyucu=okuyucu or ("satis_gecmisi" if basliklar is BASLIKLAR else None))
     except DogrulamaHatasi as h:   # eski istemciler `eksik_basliklar` / `beklenen` alanlarını okur
         h.alanlar = {**h.alanlar, "eksik_basliklar": h.alanlar.get("eksik_sutunlar", []), "beklenen": list(basliklar)}
         raise

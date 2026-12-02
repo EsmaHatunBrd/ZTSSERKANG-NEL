@@ -2,7 +2,7 @@
 
 Tanıma dosya adına değil içeriğe bakar (şablon kimliği, sayfa adları, başlık satırı). Sıra, en kesin işaretten en zayıfa doğrudur:
 şablon kimliği -> Canias ürün ağacı raporları -> Canias alım / satış / stok raporları -> tüm kitaplar (sayfa adları) -> başlık adlarıyla
-düz tablolar -> akıllı eşlemeyle düz tablolar (yalnız TEK aday varsa). Hiçbiri uymazsa dosya 'tanınmadı' döner; görülen sayfalar ve
+düz tablolar -> kullanıcının kaydettiği sütun eşlemesiyle düz tablolar -> akıllı eşlemeyle düz tablolar (yalnız TEK aday varsa). Hiçbiri uymazsa dosya 'tanınmadı' döner; görülen sayfalar ve
 başlıklar yanıtta yer alır.
 
 Yükleme bu modülde yapılmaz: arayüz, dönen `yukleme` tarifine göre ilgili ekranın mevcut önizleme / yükleme uçlarını çağırır."""
@@ -70,13 +70,15 @@ def _sonuc(dosya: str, tur: str, ad: str, ekran: str, *, kaynak: str | None = No
         gereken = ["donem"] if yukleme["tip"] == "smm_kaynak" else list(GEREKEN.get(tur, ()))
     return {"dosya": dosya, "taninan": True, "tur": tur, "ad": ad, "bicim": bicim, "alan": alan, "ekran": ekran, "ekran_adi": ekran_adi,
             "kaynak": kaynak, "yukleme": yukleme, "gereken": gereken,
-            "notlar": list(notlar or []), "secenekler": list(secenekler or []), "neden": None, "sayfalar": [], "basliklar": []}
+            "notlar": list(notlar or []), "secenekler": list(secenekler or []), "neden": None, "sayfalar": [], "basliklar": [], "eslenebilir": False}
 
 
-def _taninmadi(dosya: str, neden: str, sayfalar: list[str] | None = None, basliklar: list[str] | None = None) -> dict:
+def _taninmadi(dosya: str, neden: str, sayfalar: list[str] | None = None, basliklar: list[str] | None = None,
+               eslenebilir: bool = False) -> dict:
+    """`eslenebilir`: dosyada okunabilir bir tablo var; kullanıcı sütunları elle eşleyebilir (arayüz "Sütunları eşle" düğmesini gösterir)."""
     return {"dosya": dosya, "taninan": False, "tur": None, "ad": None, "bicim": None, "alan": None, "ekran": None, "ekran_adi": None,
             "kaynak": None, "yukleme": None, "gereken": [], "notlar": [], "secenekler": [], "neden": neden,
-            "sayfalar": list(sayfalar or []), "basliklar": list(basliklar or [])}
+            "sayfalar": list(sayfalar or []), "basliklar": list(basliklar or []), "eslenebilir": eslenebilir}
 
 
 def _sayfa_var(wb, adlar: tuple[str, ...]) -> int:
@@ -88,23 +90,24 @@ def _ilk_satirlar(ws, n: int = BASLIK_ARAMA + eo.ORNEK_SATIR) -> list[list]:
     return [list(r) for r in ws.iter_rows(max_row=n, values_only=True)]
 
 
-def _duz_tablo_adaylari() -> list[tuple[str, str, str, str | None, list[Alan]]]:
-    """(tür, görünen ad, ekran, SMM kaynağı, alanlar): başlık adlarıyla tanınan düz tablolar."""
+def _duz_tablo_adaylari() -> list[tuple[str, str, str, str | None, list[Alan], tuple[str, ...], str]]:
+    """(tür, görünen ad, ekran, SMM kaynağı, alanlar, sayfa adları, okuyucu kimliği): başlık adlarıyla tanınan düz tablolar.
+    Okuyucu kimliği, kayıtlı sütun eşlemesinin (servisler/dosya_eslemesi) anahtarıdır; okuyucuların kendi geçtiği kimlikle aynıdır."""
     from . import aktarim_servisi as ak, import_servisi as imp, liste_servisi as ls, satis_okuyucu as so, smm_recete_servisi as sr
     from . import smm_veri_servisi as sv, stok_devri_servisi as sd
-    out = [("urun_agaci", "Canias ürün ağacı dökümü (TBLRESULT)", "smm_receteler", None, sr.TANIM.alanlar, sr.TANIM.sayfalar)]
+    out = [("urun_agaci", "Canias ürün ağacı dökümü (TBLRESULT)", "smm_receteler", None, sr.TANIM.alanlar, sr.TANIM.sayfalar, sr.TANIM.okuyucu)]
     for kaynak, t in sv.TANIMLAR.items():
         if kaynak != "stok_mizan":   # gider ve stok mizanı aynı sütunları taşır; hesap kodlarına bakılarak ayrılır (bkz. _mizan_turu)
             out.append(("smm_kaynak", f"SMM · {t.ad}", "smm_veri", kaynak, t.alanlar, t.sayfalar + sv.TANIMLAR["stok_mizan"].sayfalar
-                        if kaynak == "gider_mizan" else t.sayfalar))
+                        if kaynak == "gider_mizan" else t.sayfalar, t.okuyucu))
     out += [
-        ("satin_alma", "Satın alma fiyat listesi", "veri_aktar_satin_alma", None, imp.salma_alanlari(True), ("S.ALMA BF", "SALMA BF")),
-        ("uretim_adetleri", "Üretim adetleri", "veri_aktar_uretim", None, ak.uretim_alanlari(), (ak.SAYFA_URETIM, "Uretim Adetleri")),
+        ("satin_alma", "Satın alma fiyat listesi", "veri_aktar_satin_alma", None, imp.salma_alanlari(True), ("S.ALMA BF", "SALMA BF"), "satin_alma"),
+        ("uretim_adetleri", "Üretim adetleri", "veri_aktar_uretim", None, ak.uretim_alanlari(), (ak.SAYFA_URETIM, "Uretim Adetleri"), "uretim_adetleri"),
         ("stokta_kalan", "Stokta kalan", "veri_aktar_stok", None,
-         [Alan(a, (a,) + sd.ESANLAMLAR.get(a, ()), zorunlu=a in sd.ZORUNLU_SUTUNLAR) for a in sd.SUTUNLAR], ("Stokta Kalan", "Stok Devri")),
-        ("satis_gecmisi", "Satış geçmişi", "satis_gecmisi", None, [Alan(b, (b,) + so.ESANLAMLAR.get(b, ())) for b in so.BASLIKLAR], ()),
+         [Alan(a, (a,) + sd.ESANLAMLAR.get(a, ()), zorunlu=a in sd.ZORUNLU_SUTUNLAR) for a in sd.SUTUNLAR], ("Stokta Kalan", "Stok Devri"), "stokta_kalan"),
+        ("satis_gecmisi", "Satış geçmişi", "satis_gecmisi", None, [Alan(b, (b,) + so.ESANLAMLAR.get(b, ())) for b in so.BASLIKLAR], (), "satis_gecmisi"),
         ("liste_fiyatlari", "Liste fiyatları", "liste_calismasi", None,
-         [Alan(b, (b,) + so.ESANLAMLAR.get(b, ()), zorunlu=b not in ls.ISTEGE_BAGLI) for b in ls.BASLIKLAR], ()),
+         [Alan(b, (b,) + so.ESANLAMLAR.get(b, ()), zorunlu=b not in ls.ISTEGE_BAGLI) for b in ls.BASLIKLAR], (), "liste_fiyatlari"),
     ]
     return out
 
@@ -119,16 +122,28 @@ def _mizan_turu(satirlar: list[list], e: eo.Eslesme) -> str:
 
 def _duz_tablo(dosya: str, wb) -> dict | None:
     adaylar = _duz_tablo_adaylari()
+    # Malzeme fiyat listesi satın alma listesiyle aynı sütunları taşır; başlıktan ayrılamaz. Yalnız kullanıcı o ekran için eşleme
+    # kaydetmişse (kayıtlı eşleme aşaması) aday olur.
+    from .import_servisi import salma_alanlari
+    fiyat_listesi = ("fiyat_listesi", "Malzeme fiyat listesi", "malzeme_fiyatlari", None, salma_alanlari(False), ("S.ALMA BF", "SALMA BF"),
+                     "fiyat_listesi")
     sayfalar = [(a, _ilk_satirlar(wb[a])) for a in sx.veri_sayfalari(wb)]
-    for akilli in (False, True):   # önce başlık adları birebir; hiçbiri uymazsa akıllı eşleme (yalnız TEK aday varsa kabul)
+    # önce başlık adları birebir; hiçbiri uymazsa kullanıcının kaydettiği eşleme; o da yoksa akıllı eşleme (yalnız TEK aday varsa kabul)
+    for asama in ("ad", "kayitli", "akilli"):
         uyan = []
-        for tur, ad, ekran, kaynak, alanlar, sayfa_adlari in adaylar:
+        for tur, ad, ekran, kaynak, alanlar, sayfa_adlari, okuyucu in adaylar + ([fiyat_listesi] if asama == "kayitli" else []):
             for sayfa, satirlar in sayfalar:
-                try:
-                    e = eo.baslik_satirini_bul(satirlar, alanlar, akilli=akilli)
-                except DogrulamaHatasi:
-                    continue
-                tahminler = eo.tahminleri_al() if akilli else []
+                if asama == "kayitli":
+                    e = eo.kayitli_eslestir(satirlar, alanlar, okuyucu, esler=False)   # yalnız eşlemenin kaydedildiği ekran
+                    if e is None:
+                        continue
+                    tahminler = list(e.tahminler)
+                else:
+                    try:
+                        e = eo.baslik_satirini_bul(satirlar, alanlar, akilli=asama == "akilli")
+                    except DogrulamaHatasi:
+                        continue
+                    tahminler = eo.tahminleri_al() if asama == "akilli" else []
                 if kaynak == "gider_mizan":
                     kaynak = _mizan_turu(satirlar, e)
                     from .smm_veri_servisi import TANIMLAR
@@ -209,11 +224,14 @@ def _tani(dosya: str, wb) -> dict:
         return bulunan
     sayfalar = sx.veri_sayfalari(wb)
     basliklar: list[str] = []
+    eslenebilir = False
     for a in sayfalar[:1]:
+        from .dosya_eslemesi import tablo_var_mi
+        eslenebilir = tablo_var_mi(_ilk_satirlar(wb[a]))
         for satir in _ilk_satirlar(wb[a], BASLIK_ARAMA):
             dolu = [str(h).strip() for h in satir if h is not None and str(h).strip()]
             if len(dolu) >= 2 and all(isinstance(h, str) for h in satir if h is not None):
                 basliklar = dolu[:30]
                 break
     return _taninmadi(dosya, "Bu dosyanın hangi veri olduğu anlaşılamadı. Başlık satırındaki sütun adları bilinen hiçbir düzene uymuyor.",
-                      sayfalar, basliklar)
+                      sayfalar, basliklar, eslenebilir)

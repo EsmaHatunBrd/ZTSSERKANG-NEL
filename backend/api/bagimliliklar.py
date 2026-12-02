@@ -11,7 +11,8 @@ from ..servisler.hatalar import YetkiHatasi
 # scope="function": oturum_ver'in commit'i, yanıt gönderilmeden önce (router fonksiyonu biter bitmez) çalışır.
 OturumDep = Annotated[Session, Depends(oturum_ver, scope="function")]
 
-__all__ = ["oturum_ver", "OturumDep", "kullanici_ver", "senaryo_ver", "SenaryoDep", "kimlik_denetle", "GirisKullanicisiDep", "CEREZ"]
+__all__ = ["oturum_ver", "OturumDep", "kullanici_ver", "senaryo_ver", "SenaryoDep", "kimlik_denetle", "GirisKullanicisiDep", "CEREZ",
+           "kayitli_eslemeleri_bagla"]
 
 CEREZ = "fc_oturum"   # oturum belirtecinin çerez adı (httpOnly)
 
@@ -34,6 +35,19 @@ def kimlik_denetle(request: Request, s: OturumDep) -> m.Kullanici | None:
 
 
 GirisKullanicisiDep = Annotated[m.Kullanici | None, Depends(kimlik_denetle)]
+
+
+async def kayitli_eslemeleri_bagla(s: OturumDep):
+    """Kullanıcının kaydettiği sütun eşlemelerini bu isteğin bağlamına koyar (excel_ortak oturum bilmez; oradan okur).
+    Tembeldir: sorgu yalnız bir dosyanın başlıkları adla tam eşleşmediğinde ve istek başına bir kez çalışır.
+    `async` olması bilerek: bağlam değişkeni isteğin görevinde kurulur ve iş parçacığında çalışan uç fonksiyonuna kopyalanır
+    (eşzamanlı bir bağımlılıkta kurulan değer uca ulaşmaz). Uç bitince kutu boşaltılır (kapanmış oturuma başvuru kalmaz)."""
+    from ..servisler import dosya_eslemesi
+    kutu = dosya_eslemesi.baglam_kur(s)
+    try:
+        yield
+    finally:
+        kutu[0] = None
 
 
 def kullanici_ver(request: Request, x_kullanici: str | None = Header(default=None)) -> str:

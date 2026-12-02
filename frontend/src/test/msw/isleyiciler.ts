@@ -56,6 +56,8 @@ export const isleyiciler = [
   // Stokta kalan: varsayılan "kayıt yok" (ürün ekranı fazladan bir şey göstermez). Testler gerektiğinde `sunucu.use` ile ezer.
   http.get(`${T}/urunler/:kod/stok-devri`, ({ params }) => HttpResponse.json(bosStokDevri(String(params.kod)))),
   http.get(`${T}/stok-devri`, () => HttpResponse.json({ kayitlar: [] })),
+  // Dosya Yükle › kayıtlı sütun eşlemeleri: varsayılan "kayıt yok". Testler gerektiğinde `sunucu.use` ile ezer.
+  http.get(`${T}/toplu-yukleme/eslemeler`, () => HttpResponse.json({ kayitlar: [] })),
   http.get(`${T}/senaryolar`, () => liste(senaryolar)),
   http.post(`${T}/senaryolar`, async ({ request }) => {
     const g = (await request.json()) as { sezon_ad: string; tur: string; ad: string };
