@@ -265,8 +265,14 @@ export function useSmmRecete(kod: string | null) {
   });
 }
 
-function receteDosyasi(yol: "/api/v1/smm/receteler/onizle" | "/api/v1/smm/receteler/yukle", dosya: File, onay = false) {
-  return cagir(api.POST(yol, { body: {} as never, bodySerializer: () => formVerisi({ dosya, ...(onay ? { onay: "true" } : {}) }) }));
+function receteDosyasi(
+  yol: "/api/v1/smm/receteler/onizle" | "/api/v1/smm/receteler/yukle",
+  dosya: File,
+  onay = false,
+  sorunluOnay = false,
+) {
+  const alanlar = { dosya, ...(onay ? { onay: "true" } : {}), ...(sorunluOnay ? { sorunlu_onay: "true" } : {}) };
+  return cagir(api.POST(yol, { body: {} as never, bodySerializer: () => formVerisi(alanlar) }));
 }
 
 export function useSmmReceteOnizle() {
@@ -277,7 +283,8 @@ export function useSmmReceteOnizle() {
 export function useSmmReceteYukle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ dosya, onay }: { dosya: File; onay?: boolean }) => receteDosyasi("/api/v1/smm/receteler/yukle", dosya, onay),
+    mutationFn: ({ dosya, onay, sorunluOnay }: { dosya: File; onay?: boolean; sorunluOnay?: boolean }) =>
+      receteDosyasi("/api/v1/smm/receteler/yukle", dosya, onay, sorunluOnay),
     onSuccess: () => yuklemeSonrasi(qc),
   });
 }
@@ -371,7 +378,20 @@ export function useSmmVeriDurumu(donemId: number | null) {
 export function useSmmVeriYukle(donemId: number | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ kaynak, dosya, onay, masrafDahil }: { kaynak: string; dosya: File; onay?: boolean; masrafDahil?: boolean | null }) =>
+    mutationFn: ({
+      kaynak,
+      dosya,
+      onay,
+      masrafDahil,
+      sorunluOnay,
+    }: {
+      kaynak: string;
+      dosya: File;
+      onay?: boolean;
+      masrafDahil?: boolean | null;
+      /** Okunamayan satırlar olmadan yüklemeye açık onay (yoksa sunucu 409 sorunlu_satir_onayi döner). */
+      sorunluOnay?: boolean;
+    }) =>
       cagir(
         api.POST("/api/v1/smm/donemler/{donem_id}/veri/{kaynak}", {
           params: { path: { donem_id: donemId as number, kaynak } },
@@ -380,6 +400,7 @@ export function useSmmVeriYukle(donemId: number | null) {
             formVerisi({
               dosya,
               ...(onay ? { onay: "true" } : {}),
+              ...(sorunluOnay ? { sorunlu_onay: "true" } : {}),
               ...(masrafDahil == null ? {} : { masraf_dahil: masrafDahil ? "true" : "false" }),
             }),
         }),

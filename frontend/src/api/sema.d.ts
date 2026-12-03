@@ -4679,6 +4679,11 @@ export interface components {
              * @default false
              */
             onay: boolean;
+            /**
+             * Sorunlu Onay
+             * @default false
+             */
+            sorunlu_onay: boolean;
         };
         /** Body_satin_alma_onizle_api_v1_aktarim_satin_alma_onizle_post */
         Body_satin_alma_onizle_api_v1_aktarim_satin_alma_onizle_post: {
@@ -4773,6 +4778,11 @@ export interface components {
             onay: boolean;
             /** Masraf Dahil */
             masraf_dahil?: string | null;
+            /**
+             * Sorunlu Onay
+             * @default false
+             */
+            sorunlu_onay: boolean;
         };
         /** Body_yukle_api_v1_liste_fiyatlari_yukle_post */
         Body_yukle_api_v1_liste_fiyatlari_yukle_post: {

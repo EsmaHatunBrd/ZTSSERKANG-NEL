@@ -516,3 +516,13 @@ def satir_kaybi_denetle(mevcut: int, yeni: int, onay: bool, ne: str = "satır") 
     if Decimal(yeni) < Decimal(mevcut) * SATIR_KAYBI_ESIGI:
         raise CatismaHatasi(f"Yeni dosyada {yeni} {ne} var, mevcut veride {mevcut}. Yüklerseniz {mevcut - yeni} {ne} silinecek. Emin misiniz?",
                             alanlar={"mevcut": mevcut, "yeni": yeni, "silinecek": mevcut - yeni}, kod="satir_kaybi_onayi")
+
+
+def sorunlu_onayi_denetle(sorunlu: list, onay: bool) -> None:
+    """Okunamayan (atlanacak) satırı olan dosya açık onay olmadan yazılmaz: 409 `sorunlu_satir_onayi`. Arayüz satırları gösterip
+    "Bu N satır olmadan yükle" diye sorar ve `sorunlu_onay=true` ile yeniden gönderir (risksiz yükleme, kural 2)."""
+    if sorunlu and not onay:
+        n = len(sorunlu)
+        raise CatismaHatasi(f"Dosyada {n} satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. "
+                            "Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın.",
+                            alanlar={"sorunlu": n}, kod="sorunlu_satir_onayi")

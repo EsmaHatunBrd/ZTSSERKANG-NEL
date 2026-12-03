@@ -148,6 +148,11 @@ async function hepsiniYukle(n: number) {
   await userEvent.click(within(onay).getByRole("button", { name: "Evet, yükle" }));
 }
 
+/** Okunamayan satırı olan dosyada "Bu N satır olmadan yükle" onayını işaretler (risksiz yükleme, kural 2). */
+async function sorunluyuOnayla(ad: string) {
+  await userEvent.click(await within(await satir(ad)).findByRole("checkbox", { name: /satır olmadan yükle/ }));
+}
+
 describe("SMM Dosya Yükle", () => {
   it("üç dosya: ürün ağacı, Canias alımlar ve tanınmayan doğru durumla görünür; önizlemeler kendiliğinden çağrılır", async () => {
     const k = kur([agac, alim, taninmayan]);
@@ -163,7 +168,8 @@ describe("SMM Dosya Yükle", () => {
 
     const b = await satir("Alimlar.xlsx");
     expect(b).toHaveTextContent("Maliyet Muhasebesi › Veri Girişi › Alımlar · Ekim 2026");
-    await within(b).findByText("1 sorunlu satır");
+    await within(b).findByText("1 satır okunamadı");
+    await sorunluyuOnayla("Alimlar.xlsx");
     expect(within(b).getByRole("table", { name: "Sorunlu satırlar" })).toHaveTextContent("HM-1");
     expect(within(b).getByLabelText("Yükleme özeti")).toHaveTextContent("Okunan:5");
     expect(within(b).getByRole("radio", { name: /Evet/ })).toBeChecked(); // masraf: Veri Girişi'ndeki varsayılan
@@ -184,6 +190,7 @@ describe("SMM Dosya Yükle", () => {
     const k = kur([agac, alim, taninmayan]);
     kurSayfa(<SmmDosyaYukle />);
     await birak("BOMT05.xlsx", "Alimlar.xlsx", "Notlar.xlsx");
+    await sorunluyuOnayla("Alimlar.xlsx");
     const onay = async () => {
       await userEvent.click(await screen.findByRole("button", { name: "Hepsini yükle (2)" }));
       return screen.findByRole("dialog", { name: "2 dosya yüklensin mi?" });
@@ -212,6 +219,7 @@ describe("SMM Dosya Yükle", () => {
     const k = kur([agac, alim], { recete: "hata" });
     kurSayfa(<SmmDosyaYukle />);
     await birak("BOMT05.xlsx", "Alimlar.xlsx");
+    await sorunluyuOnayla("Alimlar.xlsx");
     await hepsiniYukle(2);
     const a = await satir("BOMT05.xlsx");
     expect(await within(a).findByRole("alert")).toHaveTextContent("Yüklenemedi: Dosyada reçete satırı bulunamadı.");
@@ -248,6 +256,7 @@ describe("SMM Dosya Yükle", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Listeden çıkar — Alimlar-2.xlsx" }));
     expect(screen.queryByRole("listitem", { name: "Alimlar-2.xlsx" })).not.toBeInTheDocument();
+    await sorunluyuOnayla("Alimlar.xlsx");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Hepsini yükle (1)" })).toBeEnabled();
   });
@@ -272,6 +281,7 @@ describe("SMM Dosya Yükle", () => {
     const k = kur([alim]);
     kurSayfa(<SmmDosyaYukle />);
     await birak("Alimlar.xlsx");
+    await sorunluyuOnayla("Alimlar.xlsx");
     await screen.findByRole("button", { name: "Hepsini yükle (1)" });
     sunucu.use(http.post(`${T}/smm/donemler/:id/veri/:kaynak/onizle`, () => HttpResponse.json({ ...alimOnizleme, elle_silinecek: 2 })));
     await hepsiniYukle(1);
@@ -282,10 +292,27 @@ describe("SMM Dosya Yükle", () => {
     expect(k.istekler.filter((x) => x.startsWith("veri-yukle"))).toHaveLength(0);
   });
 
+  it("okunamayan satırı olan dosya açık onay verilene kadar yüklenmez; onay sunucuya sorunlu_onay olarak gider", async () => {
+    // Risksiz yükleme, kural 2: SMM dosyasında okunamayan satır atlanıp kalanı yazılır; bu ancak dosya başına açık onayla olur
+    const k = kur([alim]);
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Alimlar.xlsx");
+    const a = await satir("Alimlar.xlsx");
+    expect(await within(a).findByText("1 satır okunamadı")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hepsini yükle (0)" })).toBeDisabled();
+    await userEvent.click(within(a).getByRole("checkbox", { name: /Bu 1 satır olmadan yükle/ }));
+    expect(await within(a).findByText("1 satır atlanacak")).toBeInTheDocument();
+    await hepsiniYukle(1);
+    expect(await within(a).findByText(/Yüklendi: 1 yeni/)).toBeInTheDocument();
+    expect(formlar.find((f) => "sorunlu_onay" in f)).toMatchObject({ sorunlu_onay: "true" });
+    expect(k.istekler.filter((x) => x.startsWith("veri-yukle"))).toHaveLength(1);
+  });
+
   it("satır kaybı (409): dosya adıyla onay sorar, onaylanınca yeniden gönderir; masraf 'Hayır' seçimi gönderilir", async () => {
     const k = kur([agac, alim], { recete: "satir_kaybi" });
     kurSayfa(<SmmDosyaYukle />);
     await birak("BOMT05.xlsx", "Alimlar.xlsx");
+    await sorunluyuOnayla("Alimlar.xlsx");
     await userEvent.click(await within(await satir("Alimlar.xlsx")).findByRole("radio", { name: "Hayır" }));
     await hepsiniYukle(2);
     const onay = await screen.findByRole("dialog", { name: "3 kalem silinecek. Emin misiniz?" });
@@ -318,7 +345,8 @@ describe("SMM Dosya Yükle", () => {
     kurSayfa(<SmmDosyaYukle />);
     expect(await screen.findByRole("combobox", { name: "Dönem" })).toHaveValue("7");
     await birak("Alimlar.xlsx");
-    await within(await satir("Alimlar.xlsx")).findByText("1 sorunlu satır");
+    await within(await satir("Alimlar.xlsx")).findByText("1 satır okunamadı");
+    await sorunluyuOnayla("Alimlar.xlsx");
     expect(k.istekler).toContain("veri-onizle:7:alim");
     expect(screen.getByRole("button", { name: "Hepsini yükle (1)" })).toBeDisabled();
 
@@ -623,7 +651,8 @@ describe("Dosya Yükle — Fiyat Çalışması dosyaları", () => {
     await birak("Alimlar.xlsx", "SALMA.xlsx");
     expect(await screen.findByRole("combobox", { name: "Dönem" })).toHaveValue("7");
     expect(await screen.findByRole("combobox", { name: "Çalışma" })).toHaveValue("1");
-    await within(await satir("Alimlar.xlsx")).findByText("1 sorunlu satır"); // SMM dosyası nedeni beklemez
+    await within(await satir("Alimlar.xlsx")).findByText("1 satır okunamadı"); // SMM dosyası nedeni beklemez
+    await sorunluyuOnayla("Alimlar.xlsx");
     await userEvent.type(screen.getByLabelText("Değişiklik nedeni"), "Aralık");
     await within(await satir("SALMA.xlsx")).findByText("Hazır");
 

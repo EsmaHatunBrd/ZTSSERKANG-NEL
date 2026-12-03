@@ -4,6 +4,7 @@ import { hataMetni, type ApiHatasi } from "@/api/istemci";
 import { useSmmDonemleri, useSmmReceteKiyas, useSmmReceteler, useSmmReceteOnizle, useSmmReceteYukle } from "@/api/sorgular/smm";
 import type { SmmAnaReceteOnizleme, SmmReceteUrunu } from "@/api/tipler";
 import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
+import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
 import { YuklemeOzetiKutusu } from "@/bilesenler/YuklemeOzetiKutusu";
@@ -63,20 +64,23 @@ function YuklemeKarti() {
   const onizle = useSmmReceteOnizle();
   const yukle = useSmmReceteYukle();
   const kayip = useSatirKaybiOnayi();
+  const sorunluOnay = useSorunluSatirOnayi();
   const { kilitli, neden } = useSmmYazmaKilidi();
-  const hata = onizle.error ?? (satirKaybi(yukle.error) ? null : yukle.error);
+  const hata = onizle.error ?? (satirKaybi(yukle.error) || sorunluSatirOnayi(yukle.error) !== null ? null : yukle.error);
   const o = onizle.data;
-  const gonder = (onay = false) =>
+  const gonder = (onay = false, sorunlu = false) =>
     dosya &&
     yukle.mutate(
-      { dosya, onay },
+      { dosya, onay, sorunluOnay: sorunlu },
       {
         onSuccess: () => {
           setDosya(null);
           onizle.reset();
           if (ref.current) ref.current.value = "";
         },
-        onError: (e) => kayip.yakala(e, () => gonder(true)),
+        onError: (e) => {
+          if (!kayip.yakala(e, () => gonder(true, sorunlu))) sorunluOnay.yakala(e, () => gonder(onay, true));
+        },
       },
     );
   return (
@@ -150,6 +154,7 @@ function YuklemeKarti() {
       )}
       <SonYuklemeSeridi yol="/api/v1/smm/receteler" sorgu={{}} kilitli={kilitli} kilitNedeni={neden} gecersiz={["smm"]} />
       {kayip.diyalog}
+      {sorunluOnay.diyalog}
       {yukle.data && (
         <p role="status" className="flex items-center gap-2 text-sm">
           <CircleCheck className="size-4 text-green-700 dark:text-green-400" aria-hidden />

@@ -7,6 +7,7 @@ import type { SmmVeriDurumu } from "@/api/tipler";
 import { OnayDiyalogu } from "@/bilesenler/OnayDiyalogu";
 import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
+import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { Button } from "@/bilesenler/ui/button";
@@ -37,6 +38,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const yukle = useSmmVeriYukle(donemId);
   const onizle = useSmmVeriOnizle(donemId);
   const kayip = useSatirKaybiOnayi();
+  const sorunluOnay = useSorunluSatirOnayi();
   const [dosya, setDosya] = useState<File | null>(null);
   const [anahtar, setAnahtar] = useState(0);
   const [mizanAcik, setMizanAcik] = useState(false);
@@ -48,10 +50,10 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const mizanTur = k.kaynak === "gider_mizan" ? "gider" : k.kaynak === "stok_mizan" ? "stok" : null;
   const elle = k.elle ?? 0;
   const on = onizle.data;
-  const gonder = (onay = false) =>
+  const gonder = (onay = false, sorunlu = false) =>
     dosya &&
     yukle.mutate(
-      { kaynak: k.kaynak, dosya, onay, masrafDahil: on?.masraf_secimi_gerekli ? masraf : null },
+      { kaynak: k.kaynak, dosya, onay, sorunluOnay: sorunlu, masrafDahil: on?.masraf_secimi_gerekli ? masraf : null },
       {
         onSuccess: (v) => {
           setSonuc(v.yukleme ?? null);
@@ -63,7 +65,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
         },
         onError: (e) => {
           setYuklemeOnayi(false);
-          kayip.yakala(e, () => gonder(true));
+          if (!kayip.yakala(e, () => gonder(true, sorunlu))) sorunluOnay.yakala(e, () => gonder(onay, true));
         },
       },
     );
@@ -129,7 +131,8 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
           <SmmYuklemeYardimi kimlik={KAYNAK_SABLONU[k.kaynak]} />
         </span>
       )}
-      {(hataMetniVarsa(onizle.error) || (hataMetniVarsa(yukle.error) && !satirKaybi(yukle.error))) && (
+      {(hataMetniVarsa(onizle.error) ||
+        (hataMetniVarsa(yukle.error) && !satirKaybi(yukle.error) && sorunluSatirOnayi(yukle.error) === null)) && (
         <p role="alert" className="w-full pl-8 text-sm text-destructive">
           {hataMetniVarsa(onizle.error) ?? hataMetniVarsa(yukle.error)}
         </p>
@@ -186,7 +189,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
           baslik={`${k.ad} yeniden yüklensin mi?`}
           onayMetni="Yükle ve elle satırları sil"
           bekliyor={yukle.isPending}
-          hata={satirKaybi(yukle.error) ? null : hataMetniVarsa(yukle.error)}
+          hata={satirKaybi(yukle.error) || sorunluSatirOnayi(yukle.error) !== null ? null : hataMetniVarsa(yukle.error)}
           onOnayla={() => gonder()}
           onVazgec={() => setYuklemeOnayi(false)}
         >
@@ -197,6 +200,7 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
         </OnayDiyalogu>
       )}
       {kayip.diyalog}
+      {sorunluOnay.diyalog}
     </li>
   );
 }

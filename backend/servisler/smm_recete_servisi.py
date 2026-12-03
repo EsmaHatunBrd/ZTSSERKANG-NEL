@@ -15,7 +15,7 @@ from . import smm_excel_okuyucu as eo
 from . import urun_agaci_finallist as fl
 from . import yukleme_yedegi as yy
 from .donusum import decimal_str
-from .excel_ortak import satir_kaybi_denetle, sayi_cevir
+from .excel_ortak import satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
 from .hatalar import BulunamadiHatasi, CatismaHatasi, DogrulamaHatasi
 from .smm_servisi import MAKS_BAYT, SIFIR, _d, _metin, _tr, donem_getir
 
@@ -210,7 +210,7 @@ def _onizle(s: Session, yeni: list[dict], kismi: bool = False) -> dict:
 YEDEK_ALANI = "smm_recete_canias"
 
 
-def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False) -> dict:
+def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False, sorunlu_onay: bool = False) -> dict:
     """Kalıcı reçeteleri dosyadakilerle değiştirir. Elle değiştirilmiş ürünler korunur; alternatif seçimleri korunur.
     Dosyanın değiştirilmemiş kopyası ayrıca saklanır ('Canias'a döndür' için). Okunabilen satır yoksa 422 `bos_dosya`; dosyadaki ürün
     mevcut ürünlerin yarısından azsa onaysız 409 `satir_kaybi_onayi`. Yazmadan önce mevcut reçeteler yedeklenir (geri al)."""
@@ -219,6 +219,7 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", 
     sonuc = _onizle(s, yeni, kismi=kismi)
     # satır yoksa 0 (red); yalnız elle korunan ürünler varsa 1 sayılır (red değil, kayıp onayı). Kısmi kapsamda kayıp olmaz: mevcut 0 sayılır.
     satir_kaybi_denetle(0 if kismi else sonuc["_eski_urun"], max(sonuc["_yeni_urun"], 1) if yeni else 0, onay, "ürün")
+    sorunlu_onayi_denetle(ozet.sorunlu, sorunlu_onay)   # okunamayan satır varsa açık onay olmadan yazılmaz (409)
     elle = _elle_kodlar(s)
     yedek = yy.yedek_kaydet(s, YEDEK_ALANI, "", {
         "canias": [eo.satir_json(r) for r in s.scalars(select(m.SmmCaniasRecete).order_by(m.SmmCaniasRecete.id))],
@@ -243,7 +244,7 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", 
                             yeni={"dosya": y.kaynak_dosya, "urun": sonuc["urun_sayisi"], "satir": sonuc["satir_sayisi"],
                                   "eklenen": sonuc["eklenecek_urun"], "kalkan": sonuc["kalkacak_urun"], "degisen": sonuc["degisecek_urun"],
                                   "korunan_elle": len(sonuc["korunan"]), "bicim": bicim,
-                                  **({"sorunlu": len(ozet.sorunlu)} if ozet.sorunlu else {})}))
+                                  **({"sorunlu": len(ozet.sorunlu), "sorunlu_onay": True} if ozet.sorunlu else {})}))
     yedek.veri = {**yedek.veri, "yukleme_id": y.id}   # geri alınınca bu yükleme kaydı da silinir ('son yükleme' bilgisi eskisine döner)
     s.flush()
     return decimal_str(_standart_ozet(sonuc, ozet, bicim))

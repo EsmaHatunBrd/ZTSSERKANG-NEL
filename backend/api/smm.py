@@ -116,10 +116,12 @@ def recete_onizle(s: OturumDep, dosya: UploadFile = File(...)):
 
 
 @router.post("/smm/receteler/yukle", response_model=SmmAnaReceteOnizleme, responses=HATA_404_409_422)
-def recete_yukle(s: OturumDep, dosya: UploadFile = File(...), onay: bool = Form(False), k: str = Depends(kullanici_ver)):
+def recete_yukle(s: OturumDep, dosya: UploadFile = File(...), onay: bool = Form(False), sorunlu_onay: bool = Form(False),
+                 k: str = Depends(kullanici_ver)):
     """Tüm kalıcı reçeteleri dosyadakilerle değiştirir; ürün başına alternatif seçimleri korunur. Okunabilen satır yoksa 422 `bos_dosya`;
-    dosyadaki ürün mevcut ürünlerin yarısından azsa 409 `satir_kaybi_onayi` (`onay=true` ile yazılır)."""
-    return sr.yukle(s, dosya.file.read(ss.MAKS_BAYT + 1), dosya.filename or "", k, onay=onay)
+    dosyadaki ürün mevcut ürünlerin yarısından azsa 409 `satir_kaybi_onayi` (`onay=true` ile yazılır). Okunamayan satır varsa 409
+    `sorunlu_satir_onayi` (`alanlar.sorunlu`: satır sayısı); `sorunlu_onay=true` ile o satırlar olmadan yazılır."""
+    return sr.yukle(s, dosya.file.read(ss.MAKS_BAYT + 1), dosya.filename or "", k, onay=onay, sorunlu_onay=sorunlu_onay)
 
 
 @router.get("/smm/receteler/son-yukleme", response_model=SonYuklemeYaniti)
@@ -271,7 +273,7 @@ def veri_onizle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = Fi
 
 @router.post("/smm/donemler/{donem_id}/veri/{kaynak}", response_model=SmmVeriYuklemeCikis, responses=HATA_404_409_422)
 def veri_yukle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = File(...), onay: bool = Form(False),
-               masraf_dahil: str | None = Form(None), k: str = Depends(kullanici_ver)):
+               masraf_dahil: str | None = Form(None), sorunlu_onay: bool = Form(False), k: str = Depends(kullanici_ver)):
     """Tek bir veri kaynağını (alim, satis, iade, uretim, sayim, sahit, gider_mizan, stok_mizan) dosyadan yükler; o kaynağın eski verisi
     yerine geçer. Alım ve satış ayrı kaynaktır: biri yüklenince diğerinin verisi değişmez (eski birleşik alım-satış dosyası alım
     kaynağına yüklenince ikisini birden yazar).
@@ -279,9 +281,10 @@ def veri_yukle(s: OturumDep, donem_id: int, kaynak: str, dosya: UploadFile = Fil
     Canias Alımlar raporunda `masraf_dahil` (true / false) verilmezse masraf DAHİL sayılır (varsayılan, doğrulanmalı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
 
     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
-    (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`."""
+    (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Okunamayan satır varsa 409 `sorunlu_satir_onayi`; `sorunlu_onay=true`
+    ile o satırlar olmadan yazılır (onay günlüğe düşer). Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`."""
     return sv.kaynak_yukle(s, donem_id, kaynak, dosya.file.read(ss.MAKS_BAYT + 1), dosya.filename or "", k, onay=onay,
-                           masraf_dahil=_masraf(masraf_dahil))
+                           masraf_dahil=_masraf(masraf_dahil), sorunlu_onay=sorunlu_onay)
 
 
 @router.get("/smm/donemler/{donem_id}/veri/{kaynak}/son-yukleme", response_model=SonYuklemeYaniti, responses=HATA_404_422)

@@ -194,6 +194,8 @@ export default function SmmDosyaYukle() {
   const [onizlemeler, setOnizlemeler] = useKaliciDurum<Record<number, Onizleme>>("dosya-yukle:onizlemeler", {});
   const [sonuclar, setSonuclar] = useKaliciDurum<Record<number, Sonuc>>("dosya-yukle:sonuclar", {});
   const [masraflar, setMasraflar] = useKaliciDurum<Record<number, boolean>>("dosya-yukle:masraflar", {});
+  /** Okunamayan satırı olan dosyada "bu satırlar olmadan yükle" onayı (dosya başına; sunucuya sorunlu_onay olarak gider). */
+  const [sorunluOnaylari, setSorunluOnaylari] = useKaliciDurum<Record<number, boolean>>("dosya-yukle:sorunlu-onay", {});
   const [uzerinde, setUzerinde] = useState(false);
   const [girdiHatasi, setGirdiHatasi] = useState<string | null>(null);
   const [onayAcik, setOnayAcik] = useState(false);
@@ -275,6 +277,7 @@ export default function SmmDosyaYukle() {
     setOnizlemeler({});
     setSonuclar({});
     setMasraflar({});
+    setSorunluOnaylari({});
     setNedenler({});
     setTarihler({});
     setEslemeSonrasi({});
@@ -345,6 +348,11 @@ export default function SmmDosyaYukle() {
     const sorunlu = (o.fiyat?.ozet.sorunlu ?? o.recete?.sorunlu ?? o.veri?.sorunlu ?? []).length;
     if (sonuc?.durum === "hata") return { etiket: "Yüklenemedi", ton: "kirmizi", hazir: true };
     if (sonuc?.durum === "vazgecildi") return { etiket: "Vazgeçildi", ton: "sari", hazir: true };
+    // SMM dosyalarında okunamayan satır atlanıp kalanı yazılır: açık onay olmadan yüklenmez (sunucu da 409 döner).
+    if (sorunlu > 0 && !o.fiyat)
+      return sorunluOnaylari[s.id]
+        ? { etiket: `${sorunlu} satır atlanacak`, ton: "sari", hazir: true }
+        : { etiket: `${sorunlu} satır okunamadı`, ton: "kirmizi", hazir: false };
     if (sorunlu > 0) return { etiket: `${sorunlu} sorunlu satır`, ton: "sari", hazir: true };
     return { etiket: "Hazır", ton: "yesil", hazir: true };
   }
@@ -372,7 +380,7 @@ export default function SmmDosyaYukle() {
       return { durum: "yuklendi", metin: r.metin, ozet: null, uyarilar: r.uyarilar };
     }
     if (s.t.yukleme?.tip === "smm_recete") {
-      const r = await receteYukle({ dosya: s.dosya, onay });
+      const r = await receteYukle({ dosya: s.dosya, onay, sorunluOnay: sorunluOnaylari[s.id] === true });
       return { durum: "yuklendi", metin: `${r.urun_sayisi} ürün, ${r.satir_sayisi} satır`, ozet: null };
     }
     const v = await veriYukle({
@@ -380,6 +388,7 @@ export default function SmmDosyaYukle() {
       dosya: s.dosya,
       onay,
       masrafDahil: o.veri?.masraf_secimi_gerekli ? (masraflar[s.id] ?? true) : null,
+      sorunluOnay: sorunluOnaylari[s.id] === true,
     });
     const ozet = v.yukleme ?? null;
     return { durum: "yuklendi", metin: ozet ? `${ozet.yeni} yeni, ${ozet.degisen} değişen, ${ozet.ayni} aynı` : "", ozet };
@@ -830,6 +839,22 @@ export default function SmmDosyaYukle() {
                           <YuklemeOzetiKutusu ozet={{ ...ozet, uyarilar: [] }} baslik={`${s.dosya.name} — sorunlu satırlar`} />
                         </div>
                       </details>
+                      {o && !o.fiyat && ozet.sorunlu.length > 0 && (
+                        <label className="flex items-start gap-2 rounded-md border border-red-600/40 px-3 py-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 size-4"
+                            checked={sorunluOnaylari[s.id] === true}
+                            disabled={calisiyor}
+                            onChange={(e) => setSorunluOnaylari((m) => ({ ...m, [s.id]: e.target.checked }))}
+                          />
+                          <span>
+                            <b>Bu {ozet.sorunlu.length} satır olmadan yükle.</b> Bu satırlar okunamadı; işaretlerseniz yazılmazlar ve veri
+                            eksik girer (satırlar yukarıdaki önizleme ayrıntısında). En güvenlisi dosyayı düzeltip yeniden bırakmaktır.
+                            Onayınız değişiklik günlüğüne yazılır.
+                          </span>
+                        </label>
+                      )}
                     </>
                   )}
 

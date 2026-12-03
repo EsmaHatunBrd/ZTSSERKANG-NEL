@@ -93,8 +93,9 @@ def _onizle(c, did, kaynak, icerik, masraf=None):
     return c.post(f"{A}/smm/donemler/{did}/veri/{kaynak}/onizle", files={"dosya": (f"{kaynak}.xlsx", icerik)}, data=data)
 
 
-def _yukle(c, did, kaynak, icerik, masraf=None, onay=False):
-    data = {"onay": str(onay).lower(), **({} if masraf is None else {"masraf_dahil": str(masraf).lower()})}
+def _yukle(c, did, kaynak, icerik, masraf=None, onay=False, sorunlu_onay=False):
+    data = {"onay": str(onay).lower(), "sorunlu_onay": str(sorunlu_onay).lower(),
+            **({} if masraf is None else {"masraf_dahil": str(masraf).lower()})}
     return c.post(f"{A}/smm/donemler/{did}/veri/{kaynak}", files={"dosya": (f"{kaynak}.xlsx", icerik)}, data=data, headers=H)
 
 
@@ -244,7 +245,8 @@ def test_satis_raporu_yalniz_hm_ym_donem_ici(istemci, oturum):  # noqa: F811
     assert "1 kodun dönemde kalemi yok" in u and "ZZZ-9" in u
     assert "1 kalemin türü / mizan kodu boş" in u and "03-2" in u
     assert "F05 belge tipindeki 1 satırın satış sayılıp sayılmayacağı doğrulanmalı" in u
-    r = _yukle(istemci, did, "satis", dosya)
+    assert _yukle(istemci, did, "satis", dosya).json()["kod"] == "sorunlu_satir_onayi"   # okunamayan satır: açık onay gerekir
+    r = _yukle(istemci, did, "satis", dosya, sorunlu_onay=True)
     assert r.status_code == 200, r.text
     st = _stok(istemci, did)
     assert D_(st["HM-1"]["satis_miktar"]) == 7 and D_(st["01-1"]["satis_miktar"]) == 3 and D_(st["03-1"]["satis_miktar"]) == 0

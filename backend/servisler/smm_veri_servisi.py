@@ -27,7 +27,7 @@ from . import smm_canias_okuyucu as co
 from . import smm_excel_okuyucu as eo
 from . import yukleme_yedegi as yy
 from .donusum import decimal_str
-from .excel_ortak import baslik_anahtari, satir_kaybi_denetle, sayi_cevir
+from .excel_ortak import baslik_anahtari, satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
 from .hatalar import CatismaHatasi, DogrulamaHatasi
 from .smm_mizan_servisi import elle_sayisi, elle_uyarisi
 from .smm_servisi import MAKS_BAYT, SIFIR, _d, _metin, donem_adi, donem_cikis, donem_getir, kilit_denetle
@@ -613,8 +613,9 @@ def _yedek_verisi(d: m.SmmDonem, kaynak: str, kalemler: dict[str, m.SmmKalem] | 
 
 
 def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", onay: bool = False,
-                 masraf_dahil: bool | None = None) -> dict:
-    """Kaynağı yazar. Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez); mevcut verinin yarısından azı gelirse onaysız 409.
+                 masraf_dahil: bool | None = None, sorunlu_onay: bool = False) -> dict:
+    """Kaynağı yazar. Okunamayan satır varsa `sorunlu_onay` olmadan 409 `sorunlu_satir_onayi` (hiçbir şey yazılmaz).
+     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez); mevcut verinin yarısından azı gelirse onaysız 409.
     Canias Alımlar raporunda `masraf_dahil` verilmezse masraf dahil sayılır (varsayılan; doğrulanmalı)."""
     k = _gecerli_kaynak(kaynak)
     d = donem_getir(s, donem_id)
@@ -627,6 +628,7 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
         raise DogrulamaHatasi(f"Bu Satış Raporu'nda {donem_adi(d)} için dönemde kalemi olan hammadde / yarı mamul (150 / 151) satışı yok; "
                               "yazılacak bir şey bulunmadı (satış kaynağı zorunlu değil). Önizlemedeki uyarılara bakın.", kod="bos_dosya")
     satir_kaybi_denetle(h["mevcut_sayi"], h["yeni_sayi"], onay, ne)
+    sorunlu_onayi_denetle(ozet.sorunlu, sorunlu_onay)
     alanlar = h.get("alanlar") or k["alanlar"]
     anahtarlar = h.get("anahtarlar") or (kaynak,)
     secim = "" if ek.get("masraf_dahil") is None else (", masraf dahil" if ek["masraf_dahil"] else ", masraf hariç")
@@ -677,7 +679,7 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
                                   **({"donem_disi_atlanan": ek["donem_disi"]} if ek.get("donem_disi") else {}),
                                   **({"birlikte_yazilan": [KAYNAKLAR[a]["ad"] for a in anahtarlar if a != kaynak]} if len(anahtarlar) > 1 else {}),
                                   **({"elle_silinen": elle_silinen} if elle_silinen else {}),
-                                  **({"sorunlu": len(ozet.sorunlu)} if ozet.sorunlu else {}),
+                                  **({"sorunlu": len(ozet.sorunlu), "sorunlu_onay": True} if ozet.sorunlu else {}),
                                   **({"onayli_kayip": h["mevcut_sayi"] - h["yeni_sayi"]} if onay and h["yeni_sayi"] < h["mevcut_sayi"] else {})}))
     s.flush()
     return {**veri_durumu(s, donem_id), "yukleme": decimal_str({**ozet.sozluk(), "kaynak": kaynak, "ad": k["ad"], **_ek_cikis(ek)})}

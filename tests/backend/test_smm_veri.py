@@ -34,8 +34,10 @@ def _ekim(istemci):
     return r.json()["id"]
 
 
-def _yukle(istemci, did, kaynak, icerik):
-    return istemci.post(f"{A}/smm/donemler/{did}/veri/{kaynak}", files={"dosya": (f"{kaynak}.xlsx", icerik)})
+def _yukle(istemci, did, kaynak, icerik, sorunlu_onay=False):
+    """`sorunlu_onay`: okunamayan satırı olan dosyada açık onay (yoksa 409 `sorunlu_satir_onayi`)."""
+    return istemci.post(f"{A}/smm/donemler/{did}/veri/{kaynak}", files={"dosya": (f"{kaynak}.xlsx", icerik)},
+                        data={"sorunlu_onay": str(sorunlu_onay).lower()})
 
 
 def test_kontrol_listesi_ve_kaynak_yukleme(istemci):  # noqa: F811

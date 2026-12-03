@@ -253,7 +253,8 @@ def test_bozuk_sayi_sorunlu_metin_sayi_cevrilir(istemci):  # noqa: F811
     assert neden[("AMB-1", "Tutar (TL)")]["deger"] == "abc" and neden[("AMB-1", "Tutar (TL)")]["satir"] == 4
     assert "belirsiz" in neden[("ETK-1", "Giriş Miktarı")]["neden"]   # '2.000' binlik mi ondalık mı belli değil
     assert neden[(None, "Malzeme(Sınıf)Kodu")]["neden"].startswith("kod boş")
-    r = _yukle(istemci, did, "alim", dosya)
+    assert _yukle(istemci, did, "alim", dosya).status_code == 409   # okunamayan satır: açık onay gerekir (test_sorunlu_satir_onayi)
+    r = _yukle(istemci, did, "alim", dosya, sorunlu_onay=True)
     assert r.status_code == 200 and len(r.json()["yukleme"]["sorunlu"]) == 3
     st = _stok(istemci, did)
     assert D_(st["HM-1"]["alim_miktar"]) == D_("1234.5") and D_(st["HM-1"]["alim_tutar"]) == D_("17280")
