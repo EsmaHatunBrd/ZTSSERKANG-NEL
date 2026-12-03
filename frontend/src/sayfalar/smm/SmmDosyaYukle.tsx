@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { CircleCheck, Columns3, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
+import { kaliciKutu, useKaliciDurum } from "./kaliciDurum";
 import { hataMetni, hataMetniVarsa } from "@/api/istemci";
 import { useSmmReceteOnizle, useSmmReceteYukle, useSmmVeriOnizle, useSmmVeriYukle } from "@/api/sorgular/smm";
 import { EN_COK_DOSYA, useTopluTani } from "@/api/sorgular/topluYukleme";
@@ -180,25 +181,27 @@ export default function SmmDosyaYukle() {
 
   const kimlik = useId();
   const bugun = useMemo(() => bugunIso(), []);
-  const [ortakNeden, setOrtakNeden] = useState("");
-  const [nedenler, setNedenler] = useState<Record<number, string>>({});
-  const [tarihler, setTarihler] = useState<Record<number, string>>({});
+  // Çalışma durumu sayfadan çıkınca silinmez (bkz. kaliciDurum): başka ekrana bakıp geri dönünce bırakılan dosyalar yerinde durur.
+  const [ortakNeden, setOrtakNeden] = useKaliciDurum("dosya-yukle:ortak-neden", "");
+  const [nedenler, setNedenler] = useKaliciDurum<Record<number, string>>("dosya-yukle:nedenler", {});
+  const [tarihler, setTarihler] = useKaliciDurum<Record<number, string>>("dosya-yukle:tarihler", {});
 
   const girdi = useRef<HTMLInputElement>(null);
-  const sayac = useRef(0);
-  const baslatilan = useRef(new Map<number, string>());
-  const coz = useRef<((evet: boolean) => void) | null>(null);
-  const [satirlar, setSatirlar] = useState<Satir[]>([]);
-  const [onizlemeler, setOnizlemeler] = useState<Record<number, Onizleme>>({});
-  const [sonuclar, setSonuclar] = useState<Record<number, Sonuc>>({});
-  const [masraflar, setMasraflar] = useState<Record<number, boolean>>({});
+  const sayac = kaliciKutu("dosya-yukle:sayac", () => 0);
+  const baslatilan = kaliciKutu("dosya-yukle:baslatilan", () => new Map<number, string>());
+  const coz = kaliciKutu<((evet: boolean) => void) | null>("dosya-yukle:coz", () => null);
+  const [satirlar, setSatirlar] = useKaliciDurum<Satir[]>("dosya-yukle:satirlar", []);
+  const [onizlemeler, setOnizlemeler] = useKaliciDurum<Record<number, Onizleme>>("dosya-yukle:onizlemeler", {});
+  const [sonuclar, setSonuclar] = useKaliciDurum<Record<number, Sonuc>>("dosya-yukle:sonuclar", {});
+  const [masraflar, setMasraflar] = useKaliciDurum<Record<number, boolean>>("dosya-yukle:masraflar", {});
   const [uzerinde, setUzerinde] = useState(false);
   const [girdiHatasi, setGirdiHatasi] = useState<string | null>(null);
   const [onayAcik, setOnayAcik] = useState(false);
-  const [calisiyor, setCalisiyor] = useState(false);
-  const [soru, setSoru] = useState<Soru | null>(null);
+  // Yükleme sürerken sayfadan çıkılırsa iş arka planda biter; geri dönülünce durum ve bekleyen onay sorusu yerinde olmalı.
+  const [calisiyor, setCalisiyor] = useKaliciDurum("dosya-yukle:calisiyor", false);
+  const [soru, setSoru] = useKaliciDurum<Soru | null>("dosya-yukle:soru", null);
   const [eslemeId, setEslemeId] = useState<number | null>(null);
-  const [eslemeSonrasi, setEslemeSonrasi] = useState<Record<number, boolean>>({});
+  const [eslemeSonrasi, setEslemeSonrasi] = useKaliciDurum<Record<number, boolean>>("dosya-yukle:esleme-sonrasi", {});
 
   // Her dosyanın girdileri: neden (satırda yazılmadıysa sayfadaki ortak neden), geçerlilik tarihi (varsayılan bugün) ve önizleme hedefi.
   const girdiler = useMemo(
@@ -263,6 +266,18 @@ export default function SmmDosyaYukle() {
   function cikar(id: number) {
     baslatilan.current.delete(id);
     setSatirlar((eski) => eski.filter((s) => s.id !== id));
+  }
+
+  /** Listeyi boşaltır (yüklenmiş verilere dokunmaz): dosyalar, önizlemeler, sonuçlar ve satırlara yazılan neden / tarihler. */
+  function listeyiTemizle() {
+    baslatilan.current.clear();
+    setSatirlar([]);
+    setOnizlemeler({});
+    setSonuclar({});
+    setMasraflar({});
+    setNedenler({});
+    setTarihler({});
+    setEslemeSonrasi({});
   }
 
   /** Sütun eşlemesi kaydedildi: yalnız o dosya yeniden tanınır; tanınırsa normal akışa (önizleme, Hazır, Hepsini yükle) girer. */
@@ -589,7 +604,13 @@ export default function SmmDosyaYukle() {
                           {yol && (
                             <>
                               {" · "}
-                              <Link to={yol} aria-label={`Ekranı aç: ${t.ekran_adi ?? t.ad ?? ""}`} className={BAGLANTI}>
+                              <Link
+                                to={yol}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`Ekranı aç: ${t.ekran_adi ?? t.ad ?? ""}`}
+                                className={BAGLANTI}
+                              >
                                 Ekranı aç
                               </Link>
                             </>
@@ -636,7 +657,7 @@ export default function SmmDosyaYukle() {
                     <p className="text-sm">
                       Bu dosya buradan yüklenmez;{" "}
                       {yol ? (
-                        <Link to={yol} className={BAGLANTI}>
+                        <Link to={yol} target="_blank" rel="noreferrer" className={BAGLANTI}>
                           {t.ekran_adi}
                         </Link>
                       ) : (
@@ -663,7 +684,7 @@ export default function SmmDosyaYukle() {
                           <span key={`${sc.ekran}-${i}`}>
                             {i > 0 && " · "}
                             {scYol ? (
-                              <Link to={scYol} title={sc.ekran_adi} className={BAGLANTI}>
+                              <Link to={scYol} target="_blank" rel="noreferrer" title={sc.ekran_adi} className={BAGLANTI}>
                                 {sc.ad}
                               </Link>
                             ) : (
@@ -867,6 +888,15 @@ export default function SmmDosyaYukle() {
               {satirlar.length} dosya · {hazirlar.length} yüklenmeye hazır
               {yuklenenSayisi > 0 && ` · ${yuklenenSayisi} yüklendi`}
             </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={calisiyor}
+              title="Listeyi boşaltır; yüklenmiş verilere dokunmaz"
+              onClick={listeyiTemizle}
+            >
+              Listeyi temizle
+            </Button>
             <Button
               type="button"
               disabled={yazmaKilitli || calisiyor || okunuyor || cakismaVar || hazirlar.length === 0}

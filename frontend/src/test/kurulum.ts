@@ -4,6 +4,10 @@ import { cleanup, configure } from "@testing-library/react";
 // findBy*/waitFor varsayılanı 1 sn; tam süit yükünde (20 dosya, lazy import + MSW) ilk render bunu aşabiliyor.
 configure({ asyncUtilTimeout: 5000 });
 import { afterEach, beforeEach } from "vitest";
+import { kaliciDurumuTemizle } from "@/sayfalar/smm/kaliciDurum";
+
+// Dosya Yükle sayfasının bellekteki çalışma durumu testler arasında sızmasın.
+afterEach(() => kaliciDurumuTemizle());
 
 const KULLANICI_ANAHTARI = "fiyat-calismasi.kullanici";
 
