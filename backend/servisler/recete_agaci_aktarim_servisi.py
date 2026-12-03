@@ -114,7 +114,7 @@ def _ac(kod: str, receteler: dict[str, dict], bellek: dict, yol: tuple[str, ...]
 # maliyetlenirdi. Kural motora konamaz: mevcut Fiyat Çalışması kitabında altında satırları olan fiyatlı satırlar var ve Excel onları
 # sayıyor (02.12.2026'da denendi, Excel paritesi bozuldu, geri alındı). Çok seviyeli ürün ağacı maliyetlemesinin yerleşik kuralı da
 # budur: açılmış ara ürün ayrı kalem olarak maliyetlenmez.
-def _recete_satirlari(agac: list[tuple], kartli: set[str]) -> list[dict]:
+def _recete_satirlari(agac: list[tuple]) -> list[dict]:
     """Açılmış ağaç -> recete_servisi.yeni_versiyon satır sözlükleri."""
     if agac and max(x[0] for x in agac) >= DERINLIK_SINIRI:
         raise _AgacHatasi(f"Ürün ağacı {DERINLIK_SINIRI} seviyeden derin; yazılmadı")
@@ -153,12 +153,18 @@ def agac_onizle(s: Session, senaryo_id: int, icerik: bytes, ayrinti: str | None 
     urunler, hatali, okunan, sorunlu = [], [], {}, list(okuma.sorunlu)
     kartsiz_tum: set[str] = set()
     fiyati_sifirlanan: set[str] = set()
+    # Okuyucunun atladığı (miktarı / seviyesi okunamayan) satırlar: sorunlu kaydın kodu 'ürün ağacı kodu / malzeme kodu' biçimindedir.
+    # Satırı atlanan ağaç eksiktir; o ağacı içeren her mamulün reçetesi de eksik çıkar (bileşenin maliyeti reçetede olmaz).
+    atlanan_satir: dict[str, int] = defaultdict(int)
+    for x in okuma.sorunlu:
+        if x.get("kod") and " / " in x["kod"]:
+            atlanan_satir[x["kod"].split(" / ")[0]] += 1
     for kod in mamuller:
         ad = (receteler[kod]["ad"] or kod)[:200]
         try:
             if len(kod) > KOD_UZUNLUGU:
                 raise _AgacHatasi(f"Ürün kodu {KOD_UZUNLUGU} karakterden uzun; yazılmadı")
-            satirlar = _recete_satirlari(_ac(kod, receteler, bellek), kartli_malzeme)
+            satirlar = _recete_satirlari(_ac(kod, receteler, bellek))
         except _AgacHatasi as e:
             hatali.append({"kod": kod, "ad": ad, "mesaj": str(e)})
             sorunlu.append(sorunlu_satir(None, kod, "ürün ağacı", None, str(e)))
@@ -167,6 +173,8 @@ def agac_onizle(s: Session, senaryo_id: int, icerik: bytes, ayrinti: str | None 
         kartsiz_tum |= kartsiz
         fiyati_sifirlanan |= {x["malzeme_kodu"] for x in satirlar if x["birim_fiyat_elle"] is not None and x["malzeme_kodu"] in kartli_malzeme}
         yari = list(dict.fromkeys(x["malzeme_kodu"] for x in satirlar if x["seviye"] == 0 and x["malzeme_kodu"].startswith(YARI_MAMUL_ONEKI)))
+        # ürünün kendi ağacı + içindeki her kod (bütün satırları atlanan bir ara ürün, reçetesi kalmadığı için yaprak görünür)
+        eksik = sum(atlanan_satir.get(a, 0) for a in {kod} | {x["malzeme_kodu"] for x in satirlar})
         u = kartlar.get(kod)
         mevcut = aktif.get(u.id) if u is not None else None
         if u is None:
@@ -175,7 +183,9 @@ def agac_onizle(s: Session, senaryo_id: int, icerik: bytes, ayrinti: str | None 
             durum = "recetesiz"
         else:
             durum = "ayni" if _imza(list(mevcut.satirlar)) == _imza(satirlar) else "farkli"
-        urunler.append({"kod": kod, "ad": ad, "durum": durum, "satir_sayisi": len(satirlar), "secili": durum in ("yeni_urun", "recetesiz"),
+        urunler.append({"kod": kod, "ad": ad, "durum": durum, "satir_sayisi": len(satirlar), "eksik_satir": eksik,
+                        "secili": durum in ("yeni_urun", "recetesiz") and not eksik,   # eksik reçete kendiliğinden seçilmez
+                       
                         "kartsiz_malzeme": len(kartsiz), "yari_mamuller": yari, "yari_mamul_kodu": yari[0] if len(yari) == 1 else None,
                         "alternatif": receteler[kod]["alternatif"], "mevcut_satir_sayisi": len(mevcut.satirlar) if mevcut is not None else None})
         okunan[kod] = (ad, satirlar)
@@ -185,10 +195,16 @@ def agac_onizle(s: Session, senaryo_id: int, icerik: bytes, ayrinti: str | None 
     cok_yari_mamullu = sum(1 for x in urunler if len(x["yari_mamuller"]) > 1)
     sayilar = {"urun": len(urunler), "yeni_urun": sayac("yeni_urun"), "recetesiz": sayac("recetesiz"), "ayni": sayac("ayni"),
                "farkli": sayac("farkli"), "sorunlu": len(hatali), "yari_mamulsuz": yari_mamulsuz, "cok_yari_mamullu": cok_yari_mamullu,
-               "kartsiz_malzeme": len(kartsiz_tum), "dosyadaki_urun_agaci": len(receteler)}
+               "kartsiz_malzeme": len(kartsiz_tum), "dosyadaki_urun_agaci": len(receteler),
+               "eksik_receteli": sum(1 for x in urunler if x["eksik_satir"])}
     uyarilar = [BUTCE_UYARISI,
                 f"Dosyada {len(receteler)} ürün ağacı var; yalnız {len(mamuller)} satış mamulü ('{MAMUL_ONEKI}') aktarılır, diğerleri ara ürün "
                 "olarak ağacın içinde açılır."]
+    if sayilar["eksik_receteli"]:
+        ornek = [x["kod"] for x in urunler if x["eksik_satir"]]
+        uyarilar.append(f"{len(ornek)} ürünün reçetesi EKSİK ({liste_metni(ornek[:ORNEK_KOD])}{' …' if len(ornek) > ORNEK_KOD else ''}): ağacındaki "
+                        "bazı satırlar okunamadığı için atlandı (aşağıdaki sorunlu satırlar). Bu ürünler kendiliğinden seçilmedi; "
+                        "yüklenirse atlanan bileşenin maliyeti reçetede olmaz. Dosyayı düzeltip yeniden yükleyin.")
     kendine = sorted(bellek.get(KENDINE_BAGLI, ()))
     if kendine:
         uyarilar.append(f"{len(kendine)} ara ürün kendisini bileşen olarak içeriyor ({liste_metni(kendine[:ORNEK_KOD])}): Canias'ta aynı kodun "

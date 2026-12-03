@@ -537,3 +537,15 @@ def test_tablo_hic_yoksa_okuma_bugunku_gibi_calisir(tmp_path):
         with pytest.raises(DogrulamaHatasi):
             eo.baslik_satirini_bul(BELIRSIZ, ALANLAR, akilli=True, okuyucu="deneme")
     engine.dispose()
+
+
+def test_zorunlular_adla_bulununca_kayitli_istege_bagli_sutun_yine_okunur():
+    # 03.12.2026: tanıma "kayıtlı eşlemeyle okundu → Açıklama" derken okuyucu sütunu yok sayıyordu (zorunlular adla eşleşince erken dönüş)
+    eo.kayitli_eslemeleri_ayarla([_kayit(ad="tanim")])
+    tablo = [["Malzeme Kodu", "Miktar", "Tutar", "Tanım"]] + [[r[0], r[2], r[3], r[1]] for r in VERI]
+    e = eo.baslik_satirini_bul(tablo, ALANLAR, akilli=True, okuyucu="deneme")
+    assert e.sutun == {"kod": 0, "miktar": 1, "tutar": 2, "ad": 3} and e.eksik_istege_bagli == []
+    assert e.tahminler == ["'Tanım' sütunu kayıtlı eşlemeyle okundu → Açıklama (kaydeden: esma, 02.12.2026)."]
+    assert eo.tahminleri_al() == e.tahminler
+    assert eo.baslik_satirini_bul(tablo, ALANLAR, akilli=True, okuyucu="baska").sutun == {"kod": 0, "miktar": 1, "tutar": 2}   # başka okuyucu
+    assert eo.tahminleri_al() == []

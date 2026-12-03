@@ -164,3 +164,19 @@ def test_adindan_taninan_aday_icerikten_taninana_ustundur():
     assert s["taninan"] and (s["tur"], s["kaynak"]) == ("smm_kaynak", "uretim"), s
     assert s["yukleme"] == {"tip": "smm_kaynak", "kaynak": "uretim"} and s["secenekler"] == []
     assert s["notlar"] and all("adının benzerliğinden" in n for n in s["notlar"])
+
+
+def test_grafik_sayfali_ve_ic_yapisi_bozuk_dosya_tanimayi_dusurmez(monkeypatch):
+    # 03.12.2026: grafik sayfası (chartsheet) olan kitap AttributeError ile 500 veriyor, birlikte bırakılan dosyalar da tanınmıyordu
+    from openpyxl.chart import BarChart, Reference
+    wb = Workbook()
+    wb.active.append(["Ad", "Soyad"]); wb.active.append(["a", "b"])
+    grafik = BarChart(); grafik.add_data(Reference(wb.active, min_col=1, min_row=1, max_row=2))
+    wb.create_chartsheet("Grafik", 0).add_chart(grafik)
+    b = BytesIO(); wb.save(b)
+    s = dt.tani(b.getvalue(), AD)
+    assert s["taninan"] is False and s["sayfalar"] == ["Sheet"], s   # grafik sayfası veri sayfası sayılmaz, dosya okunur
+    # tanıyıcılardan biri beklenmeyen bir istisna verirse: o dosya 'okunamadı' döner, istisna dışarı çıkmaz
+    monkeypatch.setattr(dt, "_tani", lambda *a: (_ for _ in ()).throw(KeyError("beklenmeyen")))
+    s = dt.tani(b.getvalue(), AD)
+    assert s["taninan"] is False and "okunamadı" in s["neden"]

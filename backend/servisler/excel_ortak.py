@@ -75,7 +75,19 @@ def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str 
     if akilli:
         satirlar = [list(r or ()) for _, r in zip(range(ilk_n + ORNEK_SATIR), satirlar)]
         try:
-            return baslik_satirini_bul(satirlar, alanlar, ilk_n, ne)
+            e = baslik_satirini_bul(satirlar, alanlar, ilk_n, ne)
+            # Zorunlular adla bulundu; kayıtlı eşleme adla bulunamayan İSTEĞE BAĞLI sütunu (ör. para birimi) yine tamamlar. Yoksa
+            # tanıma "kayıtlı eşlemeyle okundu" derken okuyucu o sütunu sessizce yok sayardı.
+            baslik = satirlar[e.satir - 1]
+            bosta = any(baslik_anahtari(h) for j, h in enumerate(baslik) if j not in e.sutun.values())
+            # kayıtlar yalnız gerekince sorgulanır: adla bulunamayan alan ve sahipsiz başlıklı sütun varsa
+            k = kayitli_eslestir([baslik], alanlar, okuyucu, 1) if bosta and any(a.ad not in e.sutun for a in alanlar) else None
+            if k is not None:
+                e.sutun.update({ad: j for ad, j in k.sutun.items() if ad not in e.sutun})
+                e.eksik_istege_bagli = [a.gorunen for a in alanlar if not a.zorunlu and a.ad not in e.sutun]
+                e.tahminler = list(k.tahminler)
+                _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
+            return e
         except DogrulamaHatasi as hata:
             e = kayitli_eslestir(satirlar, alanlar, okuyucu, ilk_n)
             if e is not None:
@@ -336,6 +348,15 @@ def tur_uyumu(tur: str, p: dict[str, float]) -> float:
     return p.get(tur, 0.0)
 
 
+_OLCU_OLMAYAN_BASLIKLAR = frozenset({"yil", "ay", "donem", "hafta", "gun", "sira", "sirano", "no", "satir", "satirno", "id", "kdv", "kdvorani"})
+
+
+def _olcu_degil(baslik, p: dict[str, float]) -> bool:
+    """Sayı içeren ama miktar / tutar OLMADIĞI belli sütun: değerleri yıl (2026) ya da başlığı yıl, dönem, sıra no, KDV gibi bir ad.
+    Böyle bir sütun yalnız içeriğinden bir miktar / tutar alanına bağlanmaz ('Yıl' sütunu stok adedi sanılmasın)."""
+    return p.get("yil", 0.0) >= 0.5 or baslik_anahtari(baslik) in _OLCU_OLMAYAN_BASLIKLAR
+
+
 def akilli_eslestir(satirlar: list[list], alanlar: list[Alan], ilk_n: int = 30) -> tuple[Eslesme | None, str]:
     """Adla tam eşleşmeyen dosyada sütunları tanımayı dener. Dönüş: (eşleşme ya da None, kararsızlıkta aday açıklaması)."""
     en_iyi: tuple[int, Eslesme] | None = None
@@ -372,8 +393,9 @@ def akilli_eslestir(satirlar: list[list], alanlar: list[Alan], ilk_n: int = 30) 
                 continue
             if len(veri) < ICERIK_EN_AZ_SATIR:
                 continue   # bir iki satırdan içerik çıkarımı yapılmaz
-            uyan = [j for j in bos if tur_uyumu(tur, profil[j]) >= ICERIK_ESIGI]
-            diger = [j for j in bos if j not in uyan and tur_uyumu(tur, profil[j]) >= 0.6]
+            aday = [j for j in bos if not (tur == "sayi" and _olcu_degil(hucreler[j], profil[j]))]
+            uyan = [j for j in aday if tur_uyumu(tur, profil[j]) >= ICERIK_ESIGI]
+            diger = [j for j in aday if j not in uyan and tur_uyumu(tur, profil[j]) >= 0.6]
             ayni_turde = sum(1 for b in eksik_z if alan_turu(b) == tur)
             if ayni_turde != 1:   # aynı türde birden çok eksik alan (ör. miktar ve tutar): hangisi hangisi bilinemez
                 if uyan or diger:

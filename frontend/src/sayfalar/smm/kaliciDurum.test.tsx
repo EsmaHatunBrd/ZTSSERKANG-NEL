@@ -44,3 +44,33 @@ describe("useKaliciDurum", () => {
     expect(kaliciKutu("t:kutu", () => 5).current).toBe(5);
   });
 });
+
+// 03.12.2026 inceleme: çıkışta liste temizlenmiyor, sonraki kullanıcı öncekinin bıraktığı dosyaları görüyordu.
+describe("çıkışta kalıcı durum", () => {
+  it("useCikis bitince bellekteki çalışma durumu silinir", async () => {
+    const { http, HttpResponse } = await import("msw");
+    const { sunucu } = await import("@/test/msw/sunucu");
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const { createElement } = await import("react");
+    const { waitFor } = await import("@testing-library/react");
+    const { useCikis } = await import("@/api/sorgular/kimlik");
+    sunucu.listen({ onUnhandledRequest: "bypass" });
+    sunucu.use(
+      http.post("*/api/v1/kimlik/cikis", () => new HttpResponse(null, { status: 204 })),
+      http.get("*/api/v1/kimlik/ben", () => new HttpResponse(null, { status: 401 })),
+    );
+    try {
+      const durum = renderHook(() => useKaliciDurum<string[]>("t:cikis", []));
+      act(() => durum.result.current[1](["maliyet dosyası"]));
+      const qc = new QueryClient();
+      const cikis = renderHook(() => useCikis(), {
+        wrapper: ({ children }: { children: React.ReactNode }) => createElement(QueryClientProvider, { client: qc }, children),
+      });
+      act(() => cikis.result.current.mutate());
+      await waitFor(() => expect(durum.result.current[0]).toEqual([]));
+    } finally {
+      sunucu.resetHandlers();
+      sunucu.close();
+    }
+  });
+});

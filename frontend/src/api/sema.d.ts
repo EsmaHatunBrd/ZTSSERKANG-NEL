@@ -7072,6 +7072,11 @@ export interface components {
             kartsiz_malzeme: number;
             /** Dosyadaki Urun Agaci */
             dosyadaki_urun_agaci: number;
+            /**
+             * Eksik Receteli
+             * @default 0
+             */
+            eksik_receteli: number;
         };
         /** ReceteAgaciUrunu */
         ReceteAgaciUrunu: {
@@ -7086,6 +7091,11 @@ export interface components {
             durum: "yeni_urun" | "recetesiz" | "ayni" | "farkli";
             /** Satir Sayisi */
             satir_sayisi: number;
+            /**
+             * Eksik Satir
+             * @default 0
+             */
+            eksik_satir: number;
             /** Secili */
             secili: boolean;
             /** Kartsiz Malzeme */

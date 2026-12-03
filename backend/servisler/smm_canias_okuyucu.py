@@ -91,7 +91,7 @@ def _bicim(hucreler) -> str | None:
 def tani(wb) -> Rapor | None:
     """Dosyadaki ilk tanınan Canias raporu (beklenen sayfa adlı sayfa önce denenir); tanınmazsa None. Satırları okumaz."""
     beklenen = {baslik_anahtari(s) for _, _, s in BICIMLER.values()}
-    sayfalar = [a for a in wb.sheetnames if a != KIMLIK_SAYFASI]
+    sayfalar = [ws.title for ws in wb.worksheets if ws.title != KIMLIK_SAYFASI]   # grafik sayfaları hariç (satırları okunamaz)
     sayfalar.sort(key=lambda a: 0 if baslik_anahtari(a) in beklenen else 1)
     for ad in sayfalar:
         for n, r in enumerate(wb[ad].iter_rows(max_row=BASLIK_ARAMA, values_only=True), start=1):

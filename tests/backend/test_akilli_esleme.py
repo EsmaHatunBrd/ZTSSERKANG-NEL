@@ -172,3 +172,30 @@ def test_onizlemede_tahmin_uyarisi_gorunur(istemci):  # noqa: F811
     uyarilar = " | ".join(r.json()["ozet"]["uyarilar"])
     assert "'Mlzm.' sütunu adının benzerliğinden tanındı → Malzeme" in uyarilar and "'Btç. Brm. Fytlr.'" in uyarilar
     assert r.json()["ozet"]["okunan"] == 2 and r.json()["ozet"]["sorunlu"] == []
+
+
+# ---------------------------------------------------------------- 03.12.2026 inceleme bulguları
+def test_yil_sutunu_iceriginden_miktar_sanilmaz():
+    alanlar = [Alan("kod", ("Ürün Kodu",)), Alan("adet", ("Stok Adedi",)), Alan("maliyet", ("Maliyet",))]
+    satirlar = [[f"03.00{i}", 2026, 10.5 + i] for i in range(8)]
+    for baslik in ("Yıl", "Dönem", "Sıra No", "X"):   # 'X': adı bir şey söylemese de değerler yıl
+        with pytest.raises(DogrulamaHatasi):
+            eo.baslik_satirini_bul(_tablo(["Ürün Kodu", baslik, "Maliyet"], satirlar), alanlar, akilli=True)
+        eo.tahminleri_al()
+    # başlığı ölçü olmayan bir ad taşıyan sütun, değerleri yıl olmasa da miktar sanılmaz
+    with pytest.raises(DogrulamaHatasi):
+        eo.baslik_satirini_bul(_tablo(["Ürün Kodu", "Sıra No", "Maliyet"], [[f"03.00{i}", i + 1, 10.5] for i in range(8)]), alanlar, akilli=True)
+    eo.tahminleri_al()
+    # gerçek bir miktar sütunu bugünkü gibi içeriğinden tanınır
+    e = eo.baslik_satirini_bul(_tablo(["Ürün Kodu", "X", "Maliyet"], [[f"03.00{i}", 120 + i, 10.5] for i in range(8)]), alanlar, akilli=True)
+    assert e.sutun["adet"] == 1 and any("içeriğinden" in t for t in eo.tahminleri_al())
+
+
+def test_yil_sutunlu_tablo_stokta_kalan_diye_taninmaz():
+    from backend.servisler import dosya_tanima as dt
+    wb = Workbook(); ws = wb.active
+    for r in [["Ürün Kodu", "Yıl", "Maliyet"]] + [[f"03.00{i}", 2026, 10.5 + i] for i in range(8)]:
+        ws.append(r)
+    b = BytesIO(); wb.save(b)
+    s = dt.tani(b.getvalue(), "tablo")
+    assert s["yukleme"] is None and s["tur"] != "stokta_kalan", s

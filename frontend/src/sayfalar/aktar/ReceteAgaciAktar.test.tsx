@@ -21,6 +21,7 @@ const urun = (kod: string, ad: string, durum: ReceteAgaciUrunu["durum"], ek: Par
   ad,
   durum,
   satir_sayisi: 10,
+  eksik_satir: 0,
   secili: durum === "yeni_urun" || durum === "recetesiz",
   kartsiz_malzeme: 0,
   yari_mamuller: [],

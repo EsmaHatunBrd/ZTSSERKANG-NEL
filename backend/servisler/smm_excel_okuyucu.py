@@ -117,8 +117,9 @@ def calisma_kitabi(icerik: bytes, maks_bayt: int, data_only: bool = True):
 def veri_sayfalari(wb) -> list[str]:
     """Şablonun 'Örnek' / 'Açıklama' / gizli kimlik sayfaları dışındakiler; yalnız bunlar varsa (ör. Örnek sayfası tek başına
     kaydedilmiş) kimlik sayfası dışındaki hepsi."""
-    veri = [a for a in wb.sheetnames if baslik_anahtari(a) not in YARDIMCI_SAYFALAR]
-    return veri or [a for a in wb.sheetnames if a != KIMLIK_SAYFASI]
+    adlar = [ws.title for ws in wb.worksheets]   # grafik sayfaları (chartsheet) veri sayfası değildir: satırları okunamaz
+    veri = [a for a in adlar if baslik_anahtari(a) not in YARDIMCI_SAYFALAR]
+    return veri or [a for a in adlar if a != KIMLIK_SAYFASI]
 
 
 def adli_sayfa(wb, adlar: tuple[str, ...]) -> str | None:

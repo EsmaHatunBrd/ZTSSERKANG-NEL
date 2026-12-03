@@ -395,7 +395,9 @@ export default function SmmDosyaYukle() {
       const yaz = (sonuc: Sonuc) => setSonuclar((m) => ({ ...m, [s.id]: sonuc }));
       yaz({ durum: "yukleniyor" });
       try {
-        const elle = o.veri?.elle_silinecek ?? 0;
+        // Elle satır sayısı önizleme anındaki değildir, ŞİMDİKİ değerdir: dosya bırakıldıktan sonra başka ekranda elle satır
+        // eklenmiş olabilir (önizleme sayfaya dönüşte yenilenmez). Yüklemeden hemen önce yeniden sorulur.
+        const elle = o.veri ? ((await veriOnizle({ kaynak: s.t.yukleme?.kaynak ?? "", dosya: s.dosya })).elle_silinecek ?? 0) : 0;
         if (elle > 0 && !(await sor({ tur: "elle", dosya: s.dosya.name, ad: s.t.ekran_adi ?? s.t.ad ?? "", adet: elle }))) {
           yaz({ durum: "vazgecildi" });
           continue;

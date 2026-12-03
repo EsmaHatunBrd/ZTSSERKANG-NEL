@@ -329,3 +329,16 @@ def test_kendini_bilesen_olarak_iceren_ara_urun_urunu_engellemez(istemci, oturum
     assert satirlar[1][:3] == (1, "16.050", D("0.45")) and satirlar[1][3] != "ara_mamul"   # kendi stoku: 0,5 × 0,9, düz malzeme
     assert satirlar[2][:3] == (1, "30.001", D("0.05")) and len(satirlar) == 3                # ikinci kez açılmadı
     assert any("kendisini bileşen olarak içeriyor" in u and "16.050" in u for u in g["ozet"]["uyarilar"])
+
+
+def test_satiri_atlanan_urun_eksik_isaretlenir_ve_secili_gelmez(istemci, oturum):
+    c = istemci; sid = _senaryo(c)
+    tam = _post(c, "onizle", _t(satirlar=T_AGAC), sid).json()
+    assert all(u["eksik_satir"] == 0 for u in tam["urunler"]) and tam["sayilar"]["eksik_receteli"] == 0
+    bozuk = [list(r) for r in T_AGAC]
+    bozuk[2][7] = "yok"   # 03.001 altında ETK-1 miktarı okunamıyor: satır atlanır, reçete bir satır eksik kalır
+    g = _post(c, "onizle", _t(satirlar=bozuk), sid).json()
+    u = next(x for x in g["urunler"] if x["kod"] == "03.001")
+    assert u["eksik_satir"] == 1 and u["secili"] is False and u["durum"] == "yeni_urun"
+    assert g["sayilar"]["eksik_receteli"] == 1
+    assert any("reçetesi EKSİK" in x and "03.001" in x for x in g["ozet"]["uyarilar"])

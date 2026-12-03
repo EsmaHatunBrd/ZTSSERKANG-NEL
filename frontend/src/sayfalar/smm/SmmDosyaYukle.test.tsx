@@ -267,6 +267,21 @@ describe("SMM Dosya Yükle", () => {
     expect(within(a).getByLabelText("Uyarılar").closest("details")).toBeNull();
   });
 
+  it("elle satır dosya bırakıldıktan SONRA eklendiyse: yüklemeden önce önizleme yenilenir ve silme onayı sorulur", async () => {
+    // 03.12.2026 inceleme: soru bırakma anındaki önizlemeye bağlıydı; sonradan eklenen elle satırlar sorulmadan siliniyordu
+    const k = kur([alim]);
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Alimlar.xlsx");
+    await screen.findByRole("button", { name: "Hepsini yükle (1)" });
+    sunucu.use(http.post(`${T}/smm/donemler/:id/veri/:kaynak/onizle`, () => HttpResponse.json({ ...alimOnizleme, elle_silinecek: 2 })));
+    await hepsiniYukle(1);
+    const onay = await screen.findByRole("dialog", { name: "2 elle satır silinecek. Emin misiniz?" });
+    expect(k.istekler.filter((x) => x.startsWith("veri-yukle"))).toHaveLength(0); // onaydan önce yazılmaz
+    await userEvent.click(within(onay).getByRole("button", { name: "Vazgeç" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(k.istekler.filter((x) => x.startsWith("veri-yukle"))).toHaveLength(0);
+  });
+
   it("satır kaybı (409): dosya adıyla onay sorar, onaylanınca yeniden gönderir; masraf 'Hayır' seçimi gönderilir", async () => {
     const k = kur([agac, alim], { recete: "satir_kaybi" });
     kurSayfa(<SmmDosyaYukle />);

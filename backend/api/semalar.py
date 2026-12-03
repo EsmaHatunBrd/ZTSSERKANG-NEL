@@ -1571,7 +1571,8 @@ class ReceteAgaciUrunu(BaseModel):
     ad: str
     durum: Literal["yeni_urun", "recetesiz", "ayni", "farkli"]
     satir_sayisi: int
-    secili: bool                       # önerilen seçim: yeni_urun ve recetesiz seçili; ayni ve farkli seçili değil
+    eksik_satir: int = 0               # ağacında okunamadığı için atlanan satır sayısı (> 0: reçete eksik, kendiliğinden seçilmez)
+    secili: bool                       # önerilen seçim: yeni_urun ve recetesiz seçili; ayni, farkli ve eksik reçeteli seçili değil
     kartsiz_malzeme: int               # malzeme kartı olmayan yaprak malzeme sayısı (fiyatı yok: 0 TL alınır)
     yari_mamuller: list[str]           # doğrudan bileşenlerdeki '02.' kodları
     yari_mamul_kodu: str | None = None   # tam bir '02.' bileşen varsa kodu (Üretim Adetleri eşleşmesi için; yalnız bilgi)
@@ -1596,6 +1597,7 @@ class ReceteAgaciSayilari(BaseModel):
     cok_yari_mamullu: int      # birden çok '02.' içeren ürün
     kartsiz_malzeme: int       # kartı olmayan farklı malzeme sayısı
     dosyadaki_urun_agaci: int  # dosyadaki tüm ürün ağaçları (ara ürünler dahil)
+    eksik_receteli: int = 0    # ağacında atlanan satır olan ürün (reçetesi eksik)
 
 
 class AktarimOnizleReceteAgaci(BaseModel):

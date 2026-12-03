@@ -231,7 +231,7 @@ export function ReceteAgaciAktar({ sayfaBoyu = SAYFA_BOYU }: { sayfaBoyu?: numbe
     if (!o) return;
     if (tur === "hicbiri") return setSecili(new Set());
     if (tur === "recetesiz")
-      return setSecili(new Set(o.urunler.filter((u) => u.durum === "yeni_urun" || u.durum === "recetesiz").map((u) => u.kod)));
+      return setSecili(new Set(o.urunler.filter((u) => (u.durum === "yeni_urun" || u.durum === "recetesiz") && !u.eksik_satir).map((u) => u.kod)));
     setSecili((eski) => new Set([...eski, ...o.urunler.filter((u) => u.durum === "farkli").map((u) => u.kod)]));
   }
 
@@ -483,6 +483,12 @@ export function ReceteAgaciAktar({ sayfaBoyu = SAYFA_BOYU }: { sayfaBoyu?: numbe
                                 {u.ad}
                                 {isaretli && u.durum === "farkli" && (
                                   <span className="block text-xs text-amber-700 dark:text-amber-400">{FARKLI_UYARISI}</span>
+                                )}
+                                {u.eksik_satir > 0 && (
+                                  <span className="block text-xs font-medium text-red-700 dark:text-red-400">
+                                    Reçete eksik: {u.eksik_satir} satır okunamadı (aşağıdaki sorunlu satırlar). Yüklenirse o bileşenin
+                                    maliyeti reçetede olmaz.
+                                  </span>
                                 )}
                               </td>
                               <td className="px-2 py-1.5">

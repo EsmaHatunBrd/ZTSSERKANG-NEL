@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, cagir } from "../istemci";
 import type { Sema } from "../tipler";
+import { kaliciDurumuTemizle } from "@/sayfalar/smm/kaliciDurum";
 
 export type GirisKullanicisi = Sema["KullaniciCikis"];
 export type Rol = GirisKullanicisi["rol"];
@@ -21,7 +22,10 @@ export function useBen() {
 }
 
 /** Oturum sorgusu dışındaki tüm önbellek (başka kullanıcının verisi ekranda kalmasın). Oturum sorgusu silinmez: kapı onu izliyor. */
-const veriyiTemizle = (qc: ReturnType<typeof useQueryClient>) => qc.removeQueries({ predicate: (q) => q.queryKey[0] !== BEN[0] });
+const veriyiTemizle = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== BEN[0] });
+  kaliciDurumuTemizle(); // Dosya Yükle'de bırakılan dosyalar ve önizlemeleri: sonraki kullanıcıya kalmasın
+};
 
 export function useGiris() {
   const qc = useQueryClient();

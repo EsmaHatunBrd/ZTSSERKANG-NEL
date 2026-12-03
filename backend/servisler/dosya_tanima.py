@@ -181,14 +181,19 @@ def tani(icerik: bytes, dosya_adi: str) -> dict:
         return _taninmadi(dosya, "Dosya boş (0 bayt). Doğru dosyayı seçtiğinizden emin olun; dosya Excel'de açıksa kaydedip kapatın.")
     if not (dosya.lower().endswith((".xlsx", ".xlsm")) or icerik.startswith(b"PK")):
         return _taninmadi(dosya, "Yalnız .xlsx dosyaları tanınır (.xls ya da .csv ise Excel'de .xlsx olarak kaydedip yeniden deneyin).")
+    okunamadi = "Dosya okunamadı (bozuk ya da beklenmeyen yapıda). Excel'de açıp .xlsx olarak yeniden kaydedin ve tekrar deneyin."
     try:
         wb = sx.calisma_kitabi(icerik, MAKS_BAYT)
     except ServisHatasi as e:
         return _taninmadi(dosya, e.mesaj)
+    except Exception:   # noqa: BLE001 — bozuk iç yapı (XML vb.): tek dosya, birlikte bırakılan diğerlerinin tanımasını düşürmesin
+        return _taninmadi(dosya, okunamadi)
     try:
         return _tani(dosya, wb)
     except ServisHatasi as e:   # tanıyıcılardan biri dosyayı anlaşılır bir nedenle reddetti
         return _taninmadi(dosya, e.mesaj, sx.veri_sayfalari(wb))
+    except Exception:   # noqa: BLE001 — bkz. yukarısı
+        return _taninmadi(dosya, okunamadi)
     finally:
         eo.tahminleri_al()
         wb.close()
