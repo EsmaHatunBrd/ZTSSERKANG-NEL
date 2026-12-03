@@ -155,6 +155,8 @@ describe("MalzemeFiyatlari", () => {
     const satir = (await screen.findByText("M-099")).closest("tr") as HTMLElement;
     expect(within(satir).getByText("Kart yok")).toBeInTheDocument();
     expect(within(satir).getByRole("button", { name: /Fiyat değiştir M-099/ })).toBeDisabled();
+    // kartı açmanın kısayolu: Veri Girişi › Yeni malzeme formu bu kodla açılır
+    expect(within(satir).getByRole("link", { name: "Kart aç" })).toHaveAttribute("href", "/veri-girisi?yeni_malzeme=M-099&senaryo=1");
   });
 
   it("D1: süzgeç satırı arama + iki süzgeç + sayaç taşır; sayaç toplamı yazar", async () => {

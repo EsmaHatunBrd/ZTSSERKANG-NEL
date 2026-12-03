@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Boxes } from "lucide-react";
 import { hataMetni } from "@/api/istemci";
 import { useFiyatEkle } from "@/api/sorgular/malzemeler";
@@ -26,6 +26,10 @@ const PARA_BIRIMLERI = ["TL", "USD", "EUR", "GBP", "CHF", "RUB", "ZAR"];
 const bos = () => ({ kod: "", ad: "", tip: TIPLER[1], birim: "AD", para_birimi: "TL", zs: "S", fiyat: "", tarih: bugunIso(), neden: "" });
 type Form = ReturnType<typeof bos>;
 
+/** Malzeme Fiyatları'ndaki "Kart aç" bağlantısı kodu adreste taşır (`/veri-girisi?yeni_malzeme=KOD`); form o kodla açılır. */
+export const YENI_MALZEME_PARAMETRESI = "yeni_malzeme";
+const adrestekiKod = () => new URLSearchParams(window.location.search).get(YENI_MALZEME_PARAMETRESI)?.trim() ?? "";
+
 /**
  * Yeni malzeme kartı (sıfırdan kullanım): kart açılır, istenirse aynı adımda ilk fiyat bu çalışmaya yazılır. Excel'den yükleme
  * yapılmayan kurulumda malzeme açmanın tek ekranı burasıdır; sonraki fiyat güncellemeleri "Malzeme fiyatı" kartından yapılır.
@@ -42,7 +46,13 @@ export function YeniMalzemeKarti({
   const id = useId();
   const olustur = useMalzemeKartiOlustur();
   const fiyatEkle = useFiyatEkle();
-  const [f, setF] = useState<Form>(bos);
+  const [f, setF] = useState<Form>(() => ({ ...bos(), kod: adrestekiKod() }));
+  const kutu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!adrestekiKod()) return;
+    kutu.current?.scrollIntoView?.({ block: "center" });
+    kutu.current?.querySelector<HTMLInputElement>('input[id$="-ad"]')?.focus();
+  }, []);
   const [hata, setHata] = useState<string | null>(null);
   const alan = (k: keyof Form) => ({
     value: f[k],
@@ -96,7 +106,7 @@ export function YeniMalzemeKarti({
       simge={<Boxes />}
     >
       <form noValidate className="flex flex-col gap-3" aria-label="Yeni malzeme" onSubmit={gonder}>
-        <div className="grid grid-cols-2 gap-3">
+        <div ref={kutu} className="grid grid-cols-2 gap-3">
           <Alan etiket="Malzeme kodu" htmlFor={`${id}-kod`}>
             <Girdi id={`${id}-kod`} placeholder="Canias stok kodu" disabled={kilitli} {...alan("kod")} />
           </Alan>

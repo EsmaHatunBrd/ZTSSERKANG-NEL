@@ -119,8 +119,22 @@ async function kilidiAc() {
     await sayfa.goto(TABAN + "/veri-girisi?senaryo=1", { waitUntil: "networkidle" });
     await kilidiAc();
     let acilan = 0;
+    let kisayol = "";
     for (const [kod, ad, tip, birim, fiyat] of MALZEME) {
       if (var_.has(kod)) continue;
+      if (acilan === 0) {
+        // İlk kart, Malzeme Fiyatları › "Yalnız fiyatsız" listesindeki "Kart aç" kısayoluyla açılır: form kodla dolu gelmeli.
+        await sayfa.goto(TABAN + "/fiyatlar?senaryo=1", { waitUntil: "networkidle" });
+        await sayfa.getByRole("checkbox", { name: /Yalnız fiyatsız/ }).check();
+        const satir = sayfa.getByRole("row", { name: new RegExp(kod) });
+        await satir.getByText("Kart yok").waitFor({ timeout: 15000 });
+        await satir.getByRole("link", { name: "Kart aç" }).click();
+        await sayfa.waitForURL(/veri-girisi/);
+        await kilidiAc();
+        const dolu = await sayfa.locator("section", { hasText: "Yeni malzeme" }).last().getByLabel("Malzeme kodu").inputValue();
+        if (dolu !== kod) throw new Error(`'Kart aç' formu kodla doldurmadı: '${dolu}'`);
+        kisayol = "'Kart aç' kısayolu formu " + kod + " koduyla açtı · ";
+      }
       const b = sayfa.locator("section", { hasText: "Yeni malzeme" }).last();
       await b.getByLabel("Malzeme kodu").fill(kod);
       await b.getByLabel("Ad", { exact: true }).fill(ad);
@@ -135,42 +149,35 @@ async function kilidiAc() {
     }
     const son = (await api("/api/v1/malzemeler?senaryo=1")).kayitlar.filter((x) => MALZEME.some((y) => y[0] === x.kod));
     if (son.length !== 4 || son.some((x) => x.fiyatsiz)) throw new Error("kartlar eksik/fiyatsız: " + JSON.stringify(son.map((x) => [x.kod, x.fiyat])));
-    return `${acilan} kart açıldı; fiyatlar ${son.map((x) => x.kod + "=" + x.fiyat).join(", ")}`;
+    return `${kisayol}${acilan} kart açıldı; fiyatlar ${son.map((x) => x.kod + "=" + x.fiyat).join(", ")}`;
   });
 
   const GIDER = path.join(KOK, "test-dongusu", "deneme", "e2e", "10-gider-dagitim" + UZ);
-  await adim("Dosya Yükle gider dağıtım dosyasını tanır ve doğru ekrana yönlendirir", async () => {
+  await adim("Gider dağıtım tablosu Dosya Yükle'den yüklenir (11 havuz, 5 ambalaj sınıfı)", async () => {
     await sayfa.goto(TABAN + "/dosya-yukle?senaryo=1", { waitUntil: "networkidle" });
     if ((await dugme("Listeyi temizle").count()) > 0) await dugme("Listeyi temizle").click();
     await sayfa.locator('input[type="file"]').first().setInputFiles(GIDER);
     await bekle("Şablon: gider dağıtım", 30000);
-    await bekle(/Bu dosya buradan yüklenmez/);
-    await dugme("Listeyi temizle").click();
-    return "tanındı; 'buradan yüklenmez, Veri Aktar › Gider dağıtım' diyor";
-  });
-  await adim("Gider dağıtım tablosu Veri Aktar › Gider dağıtım'dan yüklenir", async () => {
-    await sayfa.goto(TABAN + "/recete-aktar?senaryo=1", { waitUntil: "networkidle" });
-    await sayfa.getByRole("tab", { name: "Gider dağıtım" }).click();
+    if (await sayfa.getByText(/Bu dosya buradan yüklenmez/).count()) throw new Error("hâlâ 'buradan yüklenmez' diyor");
     await kilidiAc();
-    await sayfa.locator('main input[type="file"]').first().setInputFiles(GIDER);
-    await dugme("Önizle").first().click();
-    await sayfa.waitForFunction(() => /Okunan:\s*16/.test(document.querySelector("main").innerText), null, { timeout: 30000 });
-    await goruntu("3-gider-onizleme");
+    await sayfa.getByRole("textbox", { name: "Değişiklik nedeni", exact: true }).fill("İşlev turu");
+    await sayfa.waitForFunction(() => !document.body.innerText.includes("Okunuyor…"), null, { timeout: 40000 });
     const m = await govde();
-    if (!/Dolum doğrudan işçilik — 9\.720\.000,00/.test(m) && !/Değişen: 0/.test(m)) throw new Error("önizleme beklenen havuzu göstermiyor");
-    if (/Değişen: 0/.test(m)) return "zaten yüklü (değişen 0)";
-    await sayfa.getByLabel("Neden", { exact: true }).fill("İşlev turu");
-    await dugme("Uygula").click();
-    await sayfa.waitForTimeout(800);
-    if (await sayfa.getByRole("dialog").count()) await sayfa.getByRole("dialog").getByRole("button").last().click();
-    await sayfa.waitForTimeout(2500);
-    const havuz = await api("/api/v1/gider-havuzlari?senaryo=1").catch(() => null);
+    await goruntu("3-gider-dosya-yukle");
+    const ayr = (m.match(/\d+ gider havuzu değişecek \([^)]*\), ambalaj sınıfı \d+ → \d+/) || [""])[0];
+    if (await dugme(/Hepsini yükle/).isDisabled()) {
+      if (!/0 gider havuzu değişecek/.test(m)) throw new Error("yükleme düğmesi kapalı: " + m.slice(250, 600));
+      return "zaten yüklü — " + ayr;
+    }
+    if (!/11 gider havuzu değişecek/.test(m)) throw new Error("önizleme beklenen sayıyı vermiyor: " + ayr);
+    await dugme(/Hepsini yükle/).click();
+    await dugme("Evet, yükle").click();
+    await bekle(/Yüklendi: 11 gider havuzu, 5 ambalaj sınıfı yazıldı/, 60000);
     await sayfa.goto(TABAN + "/gider?senaryo=1", { waitUntil: "networkidle" });
     const g = await govde();
     await goruntu("4-gider-dagitim");
     if (!/9\.720\.000/.test(g)) throw new Error("Gider Dağıtım ekranında havuz görünmüyor: " + g.slice(0, 300));
-    void havuz;
-    return "11 havuz ve 5 ambalaj sınıfı yazıldı; Gider Dağıtım ekranında görünüyor";
+    return ayr + " · yüklendi, Gider Dağıtım ekranında görünüyor";
   });
 
   // ELLE HESAP (enflasyon %0, kâr %20, vardiya 8 saat = 28.800 sn, vardiyada 10.000 adet → adet başı 2,88 sn)

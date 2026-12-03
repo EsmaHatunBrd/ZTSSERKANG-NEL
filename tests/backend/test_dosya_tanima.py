@@ -47,7 +47,7 @@ def test_kimlikli_sablon_kendi_turu_olarak_taninir(no):
     s = dt.tani(_sablon(no), AD)
     assert s["taninan"] and (s["tur"], s["ekran"], s["kaynak"]) == SABLON_BEKLENEN[no], s
     assert s["bicim"] == "sablon" and s["ekran_adi"]
-    # tüm kitaplar, gider dağıtım ve ürün reçetesi dışındakiler bu sayfadan yüklenir
+    # tüm kitaplar ve ürün reçetesi dışındakiler bu sayfadan yüklenir (gider dağıtım dahil)
     assert (s["yukleme"] is not None) == (s["tur"] in dt.BURADAN)
     beklenen_gereken = ["donem"] if s["tur"] == "smm_kaynak" else list(dt.GEREKEN.get(s["tur"], ())) if s["yukleme"] else []
     assert s["gereken"] == beklenen_gereken
@@ -137,6 +137,17 @@ def test_uc_birden_cok_dosyayi_sirasiyla_tanir(istemci):  # noqa: F811
     d = r.json()["dosyalar"]
     assert [x["dosya"][0] for x in d] == ["a", "b", "c"] and [x["taninan"] for x in d] == [True, True, False]
     assert d[0]["yukleme"] == {"tip": "smm_recete", "kaynak": None} and d[1]["yukleme"] == {"tip": "smm_kaynak", "kaynak": "alim"}
+
+
+def test_uc_her_sablonu_yanit_semasina_sigdirir(istemci):  # noqa: F811
+    """Servisin döndürdüğü her yükleme tipi uç şemasında da tanımlı olmalı (03.12.2026: gider dağıtım buradan yüklenir yapılınca uç 500 verdi)."""
+    for no in SABLON_BEKLENEN:
+        r = istemci.post("/api/v1/toplu-yukleme/tani", files=[("dosyalar", ("s" + no + ".xlsx", _sablon(no)))])
+        assert r.status_code == 200, (no, r.text)
+        d = r.json()["dosyalar"][0]
+        assert d["tur"] == SABLON_BEKLENEN[no][0] and (d["yukleme"] is not None) == (d["tur"] in dt.BURADAN), (no, d)
+    gider = istemci.post("/api/v1/toplu-yukleme/tani", files=[("dosyalar", ("g" + ".xlsx", _sablon("04")))]).json()["dosyalar"][0]
+    assert gider["yukleme"] == {"tip": "gider_dagitim", "kaynak": None} and gider["gereken"] == ["calisma", "neden"]
 
 
 def test_uc_hicbir_sey_yazmaz_ve_salt_okunur_sayilir(istemci):  # noqa: F811

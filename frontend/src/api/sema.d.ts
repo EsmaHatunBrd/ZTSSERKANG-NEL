@@ -10897,7 +10897,7 @@ export interface components {
              * Tip
              * @enum {string}
              */
-            tip: "smm_recete" | "smm_kaynak" | "satin_alma" | "fiyat_listesi" | "uretim_adetleri" | "stokta_kalan" | "satis_gecmisi" | "liste_fiyatlari";
+            tip: "smm_recete" | "smm_kaynak" | "satin_alma" | "fiyat_listesi" | "uretim_adetleri" | "gider_dagitim" | "stokta_kalan" | "satis_gecmisi" | "liste_fiyatlari";
             /** Kaynak */
             kaynak?: string | null;
         };

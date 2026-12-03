@@ -339,6 +339,17 @@ const uretim = fiyatDosyasi(
   "Fiyat Çalışması › Veri Aktar › Üretim adetleri",
   ["calisma", "neden"],
 );
+const gider = fiyatDosyasi(
+  "Gider.xlsx",
+  "gider_dagitim",
+  "Gider dağıtım",
+  "veri_aktar_gider",
+  "Fiyat Çalışması › Veri Aktar › Gider dağıtım",
+  ["calisma", "neden"],
+);
+const havuz = (kod: string, degisti: boolean) => ({
+  ...{ kod, ad: kod, eski_toplam: null, yeni_toplam: "100", eski_baz: null, yeni_baz: "10", anahtar_farki: false, degisti },
+});
 const satis = fiyatDosyasi("Satis.xlsx", "satis_gecmisi", "Satış geçmişi", "satis_gecmisi", "Fiyat Çalışması › Satış Geçmişi", []);
 const listeFiyat = fiyatDosyasi(
   "Liste.xlsx",
@@ -402,6 +413,18 @@ function kurFiyat(k: ReturnType<typeof kur>, secenek: FiyatSecenegi = {}) {
     ),
     http.post(`${T}/aktarim/uretim-adetleri/onizle`, kaydet("uretim-onizle", uretimOnizleme)),
     http.post(`${T}/aktarim/uretim-adetleri/uygula`, kaydet("uretim-uygula", { eklenen: 1, guncellenen: 0, uyarilar: [] })),
+    http.post(
+      `${T}/aktarim/gider-dagitim/onizle`,
+      kaydet("gider-onizle", {
+        havuz: [havuz("dolum_iscilik", true), havuz("elektrik", true), havuz("yonetim", false)],
+        ambalaj: { eski_adet: 0, yeni_adet: 5, degisen: [{ ad: "370 ml", alan: "sinif", eski: null, yeni: "eklendi" }] },
+        ozet: ozet({ yeni: 2, ayni: 1 }),
+      }),
+    ),
+    http.post(
+      `${T}/aktarim/gider-dagitim/uygula`,
+      kaydet("gider-uygula", { havuz: 2, ambalaj: 5, havuz_kodlari: ["dolum_iscilik", "elektrik"] }),
+    ),
     http.post(`${T}/satis-gecmisi/onizle`, () => {
       k.istekler.push("satis-onizle");
       const hatalar = secenek.satisOnizle === "hatali" ? [satisHatasi] : [];
@@ -432,6 +455,24 @@ function kurFiyat(k: ReturnType<typeof kur>, secenek: FiyatSecenegi = {}) {
 const yuklemeler = (k: ReturnType<typeof kur>) => k.istekler.filter((x) => /yukle|uygula/.test(x));
 
 describe("Dosya Yükle — Fiyat Çalışması dosyaları", () => {
+  it("gider dağıtım: neden girilince önizlenir, değişen havuz sayısını yazar ve kendi ucuna yüklenir", async () => {
+    const k = kur([gider]);
+    kurFiyat(k);
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Gider.xlsx");
+    const a = await satir("Gider.xlsx");
+    expect(a).toHaveTextContent("Fiyat Çalışması › Veri Aktar › Gider dağıtım");
+    expect(a).not.toHaveTextContent("buradan yüklenmez");
+    await userEvent.type(await screen.findByLabelText("Değişiklik nedeni"), "Bütçe giderleri");
+    await within(a).findByText("Hazır");
+    expect(a).toHaveTextContent("2 gider havuzu değişecek (3 havuz okundu), ambalaj sınıfı 0 → 5");
+    expect(a).toHaveTextContent("ürün maliyetleri yeniden hesaplanır");
+    await userEvent.click(await screen.findByRole("button", { name: "Hepsini yükle (1)" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Evet, yükle" }));
+    expect(await within(a).findByText(/Yüklendi: 2 gider havuzu, 5 ambalaj sınıfı yazıldı\./)).toBeInTheDocument();
+    expect(yuklemeler(k)).toEqual(["gider-uygula"]);
+  });
+
   it("satın alma + üretim adetleri + satış geçmişi: çalışma seçimi görünür; neden girilene kadar ilk ikisi bekler, girilince önizlenir", async () => {
     const k = kur([salma, uretim, satis]);
     kurFiyat(k);

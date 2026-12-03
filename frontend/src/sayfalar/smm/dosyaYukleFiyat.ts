@@ -13,9 +13,18 @@ import type { YazmaAlani } from "@/yardimcilar/rolYetkisi";
  * (Veri Aktar sekmeleri, Malzeme Fiyatları › Fiyat listesi yükle, Satış Geçmişi, Liste Çalışması). Burada yalnız yanıtlar
  * ortak bir biçime indirgenir; yeni uç ya da alan yoktur.
  */
-export type FiyatTipi = "satin_alma" | "fiyat_listesi" | "uretim_adetleri" | "stokta_kalan" | "satis_gecmisi" | "liste_fiyatlari";
+export type FiyatTipi =
+  "satin_alma" | "fiyat_listesi" | "uretim_adetleri" | "gider_dagitim" | "stokta_kalan" | "satis_gecmisi" | "liste_fiyatlari";
 
-const TIPLER: readonly string[] = ["satin_alma", "fiyat_listesi", "uretim_adetleri", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"];
+const TIPLER: readonly string[] = [
+  "satin_alma",
+  "fiyat_listesi",
+  "uretim_adetleri",
+  "gider_dagitim",
+  "stokta_kalan",
+  "satis_gecmisi",
+  "liste_fiyatlari",
+];
 
 /** Tanıma sonucu bir Fiyat Çalışması yüklemesiyse türü; SMM yüklemesi ya da buradan yüklenmeyen dosyaysa null. */
 export function fiyatTipi(t: TanimaSonucu): FiyatTipi | null {
@@ -28,6 +37,7 @@ export const FIYAT_YAZMA_ALANI: Record<FiyatTipi, YazmaAlani> = {
   satin_alma: "malzeme",
   fiyat_listesi: "malzeme",
   uretim_adetleri: "genel",
+  gider_dagitim: "genel",
   stokta_kalan: "genel",
   satis_gecmisi: "genel",
   liste_fiyatlari: "genel",
@@ -99,6 +109,8 @@ export function useFiyatYukleme(senaryoId: number | null) {
   const satinAlmaUygula = useAktarimUygula("satin-alma").mutateAsync;
   const uretimOnizle = useAktarimOnizle("uretim-adetleri").mutateAsync;
   const uretimUygula = useAktarimUygula("uretim-adetleri").mutateAsync;
+  const giderOnizle = useAktarimOnizle("gider-dagitim").mutateAsync;
+  const giderUygula = useAktarimUygula("gider-dagitim").mutateAsync;
   const stokOnizle = useAktarimOnizle("stok-devri").mutateAsync;
   const stokUygula = useAktarimUygula("stok-devri").mutateAsync;
   const fiyatOnizle = useImportFiyatOnizle().mutateAsync;
@@ -154,6 +166,18 @@ export function useFiyatYukleme(senaryoId: number | null) {
             notlar: [],
           };
         }
+        case "gider_dagitim": {
+          const o = await giderOnizle({ dosya, senaryo: calisma(senaryo) });
+          const havuz = o.havuz.filter((h) => h.degisti).length;
+          const ambalaj = o.ambalaj.degisen.length;
+          return {
+            ozet: o.ozet,
+            engelleyen: 0,
+            yazilacak: havuz + ambalaj,
+            ayrinti: `${havuz} gider havuzu değişecek (${o.havuz.length} havuz okundu), ambalaj sınıfı ${o.ambalaj.eski_adet} → ${o.ambalaj.yeni_adet}`,
+            notlar: havuz + ambalaj > 0 ? ["Gider oranları değişeceği için ürün maliyetleri yeniden hesaplanır."] : [],
+          };
+        }
         case "stokta_kalan": {
           const o = await stokOnizle({ dosya, senaryo: calisma(senaryo) });
           return {
@@ -186,7 +210,7 @@ export function useFiyatYukleme(senaryoId: number | null) {
         }
       }
     },
-    [satinAlmaOnizle, fiyatOnizle, uretimOnizle, stokOnizle, satisOnizle, listeOnizle],
+    [satinAlmaOnizle, fiyatOnizle, uretimOnizle, giderOnizle, stokOnizle, satisOnizle, listeOnizle],
   );
 
   const yukle = useCallback(
@@ -215,6 +239,10 @@ export function useFiyatYukleme(senaryoId: number | null) {
           const u = await uretimUygula({ dosya, senaryo: calisma(senaryo), neden, ...onayAlani });
           return { metin: `${u.eklenen} eklenen, ${u.guncellenen} güncellenen`, uyarilar: u.uyarilar };
         }
+        case "gider_dagitim": {
+          const u = await giderUygula({ dosya, senaryo: calisma(senaryo), neden, ...onayAlani });
+          return { metin: `${u.havuz} gider havuzu, ${u.ambalaj} ambalaj sınıfı yazıldı`, uyarilar: [] };
+        }
         case "stokta_kalan": {
           const u = await stokUygula({ dosya, senaryo: calisma(senaryo), neden, ...onayAlani });
           return { metin: `${u.eklenen} eklenen, ${u.guncellenen} güncellenen, ${u.ayni} aynı`, uyarilar: [] };
@@ -230,7 +258,7 @@ export function useFiyatYukleme(senaryoId: number | null) {
         }
       }
     },
-    [satinAlmaUygula, fiyatUygula, uretimUygula, stokUygula, satisYukle, listeYukle],
+    [satinAlmaUygula, fiyatUygula, uretimUygula, giderUygula, stokUygula, satisYukle, listeYukle],
   );
 
   return { onizle, yukle };

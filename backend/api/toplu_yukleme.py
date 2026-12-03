@@ -23,7 +23,7 @@ class TanimaSecenegi(BaseModel):
 
 
 class YuklemeTarifi(BaseModel):
-    tip: Literal["smm_recete", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"]
+    tip: Literal["smm_recete", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "gider_dagitim", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"]
     kaynak: str | None = None   # smm_kaynak: alim, satis, iade, uretim, sayim, sahit, gider_mizan, stok_mizan
 
 

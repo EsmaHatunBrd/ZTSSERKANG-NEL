@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { History, Pencil, Upload } from "lucide-react";
 import { useFiyatGecmisi, useMalzemeler } from "@/api/sorgular/malzemeler";
 import type { Malzeme } from "@/api/tipler";
@@ -16,6 +16,7 @@ import { paraBicimle, type ParaBirimi } from "@/yardimcilar/para";
 import { useSenaryoSayfasi } from "@/yardimcilar/sayfalama";
 import { bugunIso, goster } from "@/yardimcilar/tarih";
 import { DegerDiyalogu } from "./ayarlar/DegerDiyalogu";
+import { YENI_MALZEME_PARAMETRESI } from "./girdi/YeniMalzemeKarti";
 import { FiyatListesiYukle } from "./ayarlar/FiyatListesiYukle";
 import { GeriAlOnayi } from "./ayarlar/GeriAlOnayi";
 import { hataMetniVarsa, type ApiHatasi } from "@/api/istemci";
@@ -284,7 +285,16 @@ function MalzemeFiyatlariIcerik() {
         header: "İşlem",
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="flex gap-1">
+          <span className="flex items-center gap-1">
+            {row.original.kart_yok && (
+              <Link
+                to={`/veri-girisi?${YENI_MALZEME_PARAMETRESI}=${encodeURIComponent(row.original.kod)}${senaryoId === null ? "" : `&senaryo=${senaryoId}`}`}
+                className="text-xs font-medium whitespace-nowrap underline underline-offset-4"
+                title="Veri Girişi › Yeni malzeme formunu bu kodla açar"
+              >
+                Kart aç
+              </Link>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -311,7 +321,7 @@ function MalzemeFiyatlariIcerik() {
         ),
       },
     ],
-    [kilitli, kilitNedeni],
+    [kilitli, kilitNedeni, senaryoId],
   );
 
   return (

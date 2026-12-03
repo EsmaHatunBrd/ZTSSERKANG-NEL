@@ -46,11 +46,11 @@ SABLON_HEDEFI = {
     "smm_stok_mizani": ("smm_kaynak", "smm_veri", "stok_mizan"),
 }
 # Bu sayfadan (Dosya Yükle) yüklenebilen türler. Diğerleri tanınır ve kendi ekranına yönlendirilir: tüm kitaplar yeni çalışma / dönem
-# açar; gider dağıtım ve ürün reçetesi sabit hücre düzenindedir ve kendi onay akışları vardır.
-BURADAN = frozenset({"urun_agaci", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"})
+# açar; ürün reçetesi (şablon 05) ürün başına bir sayfadır ve kendi seçim / onay akışı vardır.
+BURADAN = frozenset({"urun_agaci", "smm_kaynak", "satin_alma", "fiyat_listesi", "uretim_adetleri", "gider_dagitim", "stokta_kalan", "satis_gecmisi", "liste_fiyatlari"})
 # tür -> yüklemek için kullanıcının seçmesi / girmesi gerekenler (arayüz bunları satırda ya da sayfanın üstünde sorar)
 GEREKEN = {"satin_alma": ("calisma", "gecerlilik_basi", "neden"), "fiyat_listesi": ("calisma", "gecerlilik_basi", "neden"),
-           "uretim_adetleri": ("calisma", "neden"), "stokta_kalan": ("calisma", "neden"), "satis_gecmisi": (), "liste_fiyatlari": ()}
+           "uretim_adetleri": ("calisma", "neden"), "gider_dagitim": ("calisma", "neden"), "stokta_kalan": ("calisma", "neden"), "satis_gecmisi": (), "liste_fiyatlari": ()}
 FIYAT_KITABI_SAYFALARI = ("S.ALMA BF", "Gider Dağıtım", "Üretim Adetleri")
 SMM_KITABI_SAYFALARI = ("DBS", "HM-YM ALIŞ SATIŞ", "DSS", "TABLO")
 
