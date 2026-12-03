@@ -156,6 +156,12 @@ def _duz_tablo(dosya: str, wb) -> dict | None:
             continue
         adli = [u for u in uyan if u[5]]   # sayfa adı da tutan aday varsa o kesindir
         kesin = adli[0] if len(adli) == 1 else (uyan[0] if len(uyan) == 1 else None)
+        if kesin is None and asama == "akilli":
+            # Adından (kısaltma, yazım hatası) tanınan aday, yalnız içerikten tanınan adaya üstündür: 'MalzmeKodu / Üretm Miktarı'
+            # başlıklı dosya üretim dosyasıdır; kod + sayı içerdiği için sayım ya da şahit numuneye de "uyması" onu belirsiz yapmaz.
+            adindan = [u for u in uyan if u[4] and not any("içeriğinden" in t for t in u[4])]
+            if len(adindan) == 1:
+                kesin = adindan[0]
         if kesin is not None:
             tur, ad, ekran, kaynak, tahminler, _ = kesin
             return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=tur in BURADAN, notlar=tahminler)

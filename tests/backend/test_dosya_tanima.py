@@ -144,3 +144,12 @@ def test_uc_hicbir_sey_yazmaz_ve_salt_okunur_sayilir(istemci):  # noqa: F811
     assert ks.yazabilir_mi("satis", "POST", "/api/v1/toplu-yukleme/tani") is True
     istemci.post("/api/v1/toplu-yukleme/tani", files=[("dosyalar", ("a" + ".xlsx", _t()))])
     assert istemci.get("/api/v1/smm/receteler").json()["kayitlar"] == []
+
+
+def test_adindan_taninan_aday_icerikten_taninana_ustundur():
+    """Yazım hatalı başlıklı SMM üretim dosyası: başlıklar adından üretime benzer; sayım / şahit numune yalnız içerikten uyar.
+    Dosya belirsiz sayılmaz, üretim olarak tanınır ve bu sayfadan yüklenebilir (03.12.2026 deneme turunda görüldü)."""
+    s = dt.tani(_sablon("12", lambda wb, ad: (dd.p_sade_ad(wb, ad), dd.ZOR_DUZEN["yazim_hatasi"](wb, wb.sheetnames[0]))), AD)
+    assert s["taninan"] and (s["tur"], s["kaynak"]) == ("smm_kaynak", "uretim"), s
+    assert s["yukleme"] == {"tip": "smm_kaynak", "kaynak": "uretim"} and s["secenekler"] == []
+    assert s["notlar"] and all("adının benzerliğinden" in n for n in s["notlar"])
