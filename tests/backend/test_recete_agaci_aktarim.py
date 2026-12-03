@@ -342,3 +342,13 @@ def test_satiri_atlanan_urun_eksik_isaretlenir_ve_secili_gelmez(istemci, oturum)
     assert u["eksik_satir"] == 1 and u["secili"] is False and u["durum"] == "yeni_urun"
     assert g["sayilar"]["eksik_receteli"] == 1
     assert any("reçetesi EKSİK" in x and "03.001" in x for x in g["ozet"]["uyarilar"])
+
+
+def test_eksik_receteli_urun_secilse_de_yazilmaz(istemci, oturum):
+    # Kural 3 (docs/12-03-2026-risksiz-yukleme-tasarim.md): eksik reçete her hesapta yanlış maliyet üretir; onayla da yüklenmez
+    c = istemci; sid = _senaryo(c)
+    bozuk = [list(r) for r in T_AGAC]
+    bozuk[2][7] = "yok"   # 03.001 altında ETK-1 miktarı okunamıyor
+    r = _post(c, "uygula", _t(satirlar=bozuk), sid, neden="deneme", urunler=["03.001"])
+    assert r.status_code == 422 and r.json()["kod"] == "eksik_recete" and "03.001" in r.json()["mesaj"], r.text
+    assert _aktif(oturum, "03.001", sid) is None   # hiçbir şey yazılmadı

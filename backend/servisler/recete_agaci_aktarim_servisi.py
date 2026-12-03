@@ -263,6 +263,10 @@ def agac_uygula(s: Session, senaryo_id: int, icerik: bytes, urunler: list[str], 
     olmayan = [x for x in secilen if x not in okunan]
     if olmayan:
         raise DogrulamaHatasi(f"Seçilen ürünler dosyada okunabilen satış mamulü değil: {liste_metni(olmayan[:ORNEK_KOD])}.", {"urunler": olmayan})
+    eksik = [x["kod"] for x in on["urunler"] if x["eksik_satir"] and x["kod"] in secilen]
+    if eksik:   # eksik reçete her hesapta yanlış maliyet üretir: onayla da yüklenmez (risksiz yükleme, kural 3)
+        raise DogrulamaHatasi(f"Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): {liste_metni(eksik[:ORNEK_KOD])}. "
+                              "Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin.", {"urunler": eksik}, kod="eksik_recete")
     durum = {x["kod"]: x["durum"] for x in on["urunler"]}
     yazilacak = [k for k in secilen if durum[k] != "ayni"]
     atlanan = [k for k in secilen if durum[k] == "ayni"]

@@ -241,6 +241,25 @@ describe("Canias ürün ağacından toplu reçete", () => {
     expect(screen.queryByRole("checkbox", { name: "Yükle: 03.002 Acı Sos" })).not.toBeInTheDocument();
   });
 
+  it("eksik reçeteli ürün seçilemez: kutusu kapalıdır, toplu seçim onu almaz, nedeni satırda yazar", async () => {
+    const u = userEvent.setup();
+    const urunler = [
+      urun("03.001", "Yeni Turşu", "yeni_urun"),
+      urun("03.009", "Eksik Turşu", "yeni_urun", { eksik_satir: 2, secili: false }),
+    ];
+    sunucu.use(sonYuklemeYok, onizleIsleyici({ ...onizleme, urunler }));
+    kur();
+    const bolge = await onizle(u);
+    expect(kutu("03.009", "Eksik Turşu")).toBeDisabled();
+    expect(within(bolge).getByText(/Reçete eksik: 2 satır okunamadı/)).toBeInTheDocument();
+    await u.click(
+      within(within(bolge).getByRole("group", { name: "Toplu seçim" })).getByRole("button", { name: "Reçetesi olmayanların hepsi" }),
+    );
+    expect(kutu("03.009", "Eksik Turşu")).not.toBeChecked();
+    expect(kutu("03.001", "Yeni Turşu")).toBeChecked();
+    expect([...varsayilanSecim([urun("X", "x", "yeni_urun", { eksik_satir: 1 })])]).toEqual([]);
+  });
+
   it("ürüne tıklanınca önizleme ucu ayrinti ile yeniden çağrılır ve reçete ağacı görünür", async () => {
     const u = userEvent.setup();
     const giden = alanlariYakala();

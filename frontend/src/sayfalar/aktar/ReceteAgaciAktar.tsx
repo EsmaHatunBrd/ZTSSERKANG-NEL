@@ -35,7 +35,7 @@ type SiraAlani = "kod" | "ad" | "durum" | "satir_sayisi" | "kartsiz_malzeme";
 
 /** Varsayılan seçim: backend'in önerisi (`secili`); mevcutla aynı olan ürün hiçbir zaman seçilmez. */
 export function varsayilanSecim(urunler: ReceteAgaciUrunu[]): Set<string> {
-  return new Set(urunler.filter((u) => u.secili && u.durum !== "ayni").map((u) => u.kod));
+  return new Set(urunler.filter((u) => u.secili && u.durum !== "ayni" && !u.eksik_satir).map((u) => u.kod));
 }
 
 const kucuk = (s: string) => s.toLocaleLowerCase("tr");
@@ -231,8 +231,10 @@ export function ReceteAgaciAktar({ sayfaBoyu = SAYFA_BOYU }: { sayfaBoyu?: numbe
     if (!o) return;
     if (tur === "hicbiri") return setSecili(new Set());
     if (tur === "recetesiz")
-      return setSecili(new Set(o.urunler.filter((u) => (u.durum === "yeni_urun" || u.durum === "recetesiz") && !u.eksik_satir).map((u) => u.kod)));
-    setSecili((eski) => new Set([...eski, ...o.urunler.filter((u) => u.durum === "farkli").map((u) => u.kod)]));
+      return setSecili(
+        new Set(o.urunler.filter((u) => (u.durum === "yeni_urun" || u.durum === "recetesiz") && !u.eksik_satir).map((u) => u.kod)),
+      );
+    setSecili((eski) => new Set([...eski, ...o.urunler.filter((u) => u.durum === "farkli" && !u.eksik_satir).map((u) => u.kod)]));
   }
 
   function uygulaBaslat() {
@@ -462,8 +464,14 @@ export function ReceteAgaciAktar({ sayfaBoyu = SAYFA_BOYU }: { sayfaBoyu?: numbe
                                   className="size-4"
                                   aria-label={`Yükle: ${u.kod} ${u.ad}`}
                                   checked={isaretli}
-                                  disabled={ayni}
-                                  title={ayni ? "Mevcut reçeteyle aynı; yüklenecek bir değişiklik yok" : undefined}
+                                  disabled={ayni || u.eksik_satir > 0}
+                                  title={
+                                    ayni
+                                      ? "Mevcut reçeteyle aynı; yüklenecek bir değişiklik yok"
+                                      : u.eksik_satir > 0
+                                        ? "Reçete eksik; yüklenemez"
+                                        : undefined
+                                  }
                                   onChange={(e) => isaretle(u.kod, e.target.checked)}
                                 />
                               </td>
@@ -486,8 +494,8 @@ export function ReceteAgaciAktar({ sayfaBoyu = SAYFA_BOYU }: { sayfaBoyu?: numbe
                                 )}
                                 {u.eksik_satir > 0 && (
                                   <span className="block text-xs font-medium text-red-700 dark:text-red-400">
-                                    Reçete eksik: {u.eksik_satir} satır okunamadı (aşağıdaki sorunlu satırlar). Yüklenirse o bileşenin
-                                    maliyeti reçetede olmaz.
+                                    Reçete eksik: {u.eksik_satir} satır okunamadı (aşağıdaki sorunlu satırlar). Bu ürün yüklenemez; Canias
+                                    dökümünü düzeltip yeniden yükleyin.
                                   </span>
                                 )}
                               </td>
