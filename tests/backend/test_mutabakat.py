@@ -7,7 +7,8 @@ import pytest
 from backend.servisler import mutabakat as mb
 from backend.servisler.hatalar import DogrulamaHatasi
 from tests.backend.test_api import istemci  # noqa: F401  (fixture)
-from tests.backend.test_smm_canias_raporlari import DETAY, EKIM, _onizle, _stok, _yukle, alim_detay, alim_ozet
+from tests.backend.test_smm_canias_raporlari import (DETAY, EKIM, EYLUL, _onizle, _stok, _tur, _yukle, alim_detay, alim_ozet, satis_raporu,
+                                                     stok_detay, stok_ozet)
 from tests.backend.test_smm_veri import _ekim
 from tests.backend.test_yukleme_guvenligi_smm import _iade, _sayim
 
@@ -128,6 +129,42 @@ def test_okuyucu_bir_satiri_sessizce_elerse_onizleme_farki_gosterir_ve_yukleme_r
     r = _yukle(istemci, did, "alim", dosya, onay=True, sorunlu_onay=True)   # onaylar bu farkı geçiremez
     assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
     assert _stok(istemci, did) == onceki
+
+
+# ---------------------------------------------------------------- SMM sayım: Canias Stok Raporu (kod bazında toplanır)
+def test_canias_stok_ozet_mutabakati_toplam_satiri_ve_sifir_kartsiz(istemci):  # noqa: F811
+    did = _ekim(istemci)
+    mu = _m(istemci, did, "sayim", stok_ozet([("HM-1", "KG", 30), ("AMB-1", "AD", "abc"), ("YENI-0", "KG", 0)], genel_toplam=30))
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (3, 30)          # 'Genel Toplam' satırı dosya rakamına katılmaz
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"], D_(mu["yazilacak"]["toplam"])) == (1, 1, 30)
+    assert _atlanan(mu) == {"sifir_kartsiz": (1, D_("0")), "okunamadi": (1, D_("0")), "toplam_satiri": (1, D_("30"))}
+
+
+def test_canias_stok_detay_mutabakati_depo_satirlari_kaleme_toplanir(istemci):  # noqa: F811
+    did = _ekim(istemci)
+    mu = _m(istemci, did, "sayim", stok_detay([("D1", "HM-1", "P1", 10), ("D2", "HM-1", "P2", -4), ("D1", "ETK-1", "P1", 5),
+                                               ("D1", "YENI-0", "P1", 3), ("D2", "YENI-0", "P2", -3)]))
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"]), mu["tutuyor"]) == (5, 11, True)
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"], D_(mu["yazilacak"]["toplam"])) == (3, 2, 11)   # HM-1 = 6 (iki depo), ETK-1 = 5
+    assert _atlanan(mu) == {"sifir_kartsiz": (2, D_("0"))}   # iki depo satırı birbirini götürüyor: toplam 0, kalemi yok
+
+
+# ---------------------------------------------------------------- SMM satış: Canias Satış Raporu
+def test_canias_satis_mutabakati_her_satir_bir_kutuda(istemci):  # noqa: F811
+    did = _ekim(istemci)
+    _tur(istemci, did, "03-1", "0003-Mamul")
+    dosya = satis_raporu([("F01", EKIM, "HM-1", 5), ("F21", EKIM, "HM-1", 2), ("F05", EKIM, "01-1", 3), ("F01", EKIM, "03-1", 7),
+                          ("F01", EKIM, "ZZZ-9", 1), ("F01", EYLUL, "HM-1", 4), ("F01", EKIM, "AMB-1", -1), ("F01", EKIM, "03-2", 1)])
+    mu = _m(istemci, did, "satis", dosya)
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (8, 22)
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"], D_(mu["yazilacak"]["toplam"])) == (3, 2, 10)   # HM-1 = 7, 01-1 = 3
+    a = _atlanan(mu)
+    assert (a["donem_disi"], a["eksi_miktar"], a["karti_yok"]) == ((1, D_("4")), (1, D_("-1")), (1, D_("1")))
+    # mamul (03-1) ve mamul ya da türü boş (03-2): satışı 620'den bulunur, bu kaynaktan alınmaz
+    assert sum(a.get(n, (0, 0))[0] for n in ("mamul", "turu_bos")) == 2 and sum(a.get(n, (0, 0))[1] for n in ("mamul", "turu_bos")) == 8
+    assert set(a) <= {"donem_disi", "eksi_miktar", "karti_yok", "mamul", "turu_bos"}
 
 
 # ---------------------------------------------------------------- SMM şablon düzeni (kalem dosyası)

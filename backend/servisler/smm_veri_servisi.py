@@ -366,33 +366,47 @@ def _canias_stok(r: co.Rapor, kalemler: dict[str, m.SmmKalem]) -> tuple[dict, di
     toplam: dict[str, Decimal] = defaultdict(lambda: SIFIR)
     adlar: dict[str, dict] = {}
     eksi_satir, toplam_satiri, depolar = 0, 0, set()
+    # mutabakat (kural 4): miktar toplamı. Ham değer 'Toplam Stok' sütunundan olduğu gibi alınır.
+    mut = ozet.mutabakat = mb.Mutabakat("miktar")
+    ham = lambda h: sayi_cevir(r.hucre(h, "miktar"), "")[0]
+    kod_satir: dict[str, int] = defaultdict(int)   # kod -> toplanan satır sayısı (kod bazında elenenleri satıra bağlamak için)
+    for _, h in r.satirlar:
+        mut.ham(ham(h))
     for satir_no, h in r.satirlar:
         kod = eo.kod_metni(r.hucre(h, "kod"))
         if kod and co.toplam_satiri_mi(kod):
             toplam_satiri += 1
+            mut.atla("toplam_satiri", ham(h))
             continue
         if not kod:
             if r.hucre(h, "miktar") in (None, ""):
+                mut.atla("aciklama")
                 continue   # kodu da miktarı da olmayan satır sayılmaz
             ozet.okunan += 1
             ozet.atlanan += 1
             ozet.sorun(satir_no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            mut.atla("kodu_bos", ham(h))
             continue
         ozet.okunan += 1
         v, hatali = _sayi(ozet, satir_no, kod, r.hucre(h, "miktar"), "Toplam Stok")
         if hatali:
             ozet.atlanan += 1
+            mut.atla("okunamadi", ham(h))
             continue
         if v < 0:
             eksi_satir += 1
         toplam[kod] += v
+        kod_satir[kod] += 1
         if detay and _metin(r.hucre(h, "depo")):
             depolar.add(eo.kod_metni(r.hucre(h, "depo")))
         _ad_birim(adlar, kod, r.hucre(h, "ad"), r.hucre(h, "birim"))
     # dönemde kalemi olmayan ve stoku 0 olan kod için kart açılmaz (raporda stoku sıfır çok kod olabilir)
     sifir_kartsiz = sorted(k for k, v in toplam.items() if v == 0 and k not in kalemler)
     for k in sifir_kartsiz:
-        toplam.pop(k)
+        mut.atla("sifir_kartsiz", toplam.pop(k), satir=kod_satir.pop(k))
+    for k, v in toplam.items():
+        mut.yaz(v, satir=kod_satir[k])
+    mut.kalem = len(toplam)
     u = ozet.uyarilar
     u.append("Canias kayıt stoku yüklendi; fiziki sayımla aynı olduğu doğrulanmalı.")
     u.append(f"{r.ad} raporu okundu ('{r.sayfa}' sayfası).")
@@ -419,7 +433,7 @@ def _satis_dosyasi(r: co.Rapor, d: m.SmmDonem, kalemler: dict[str, m.SmmKalem]) 
     taşır; satış miktarı SMM'de 150 / 151 hareketinden (envanter fiyatıyla) düşülür. Mamul (152) satışı SMM'nin kendisidir (620: üretilen
     + 152 hareketi); Satış Raporu'ndaki mamul satırları alınsaydı 620'den bir kez daha düşülürdü. Bu yüzden yalnız dönemde kalemi olan ve
     grubu 150 / 151 olan kodların satırları alınır; diğerleri atlanır ve önizlemede sayısıyla söylenir. Dönem (ay) dışındaki satırlar atlanır."""
-    from .satis_okuyucu import _canias_satirlara
+    from .satis_okuyucu import BelirsizSayi, _canias_satirlara, _canias_sutunlari, _sayi as _satis_sayi
     from .satis_servisi import BILINEN_BELGE_TIPLERI
     from .smm_ozet_servisi import grup
     ozet = eo.Ozet()
@@ -433,40 +447,63 @@ def _satis_dosyasi(r: co.Rapor, d: m.SmmDonem, kalemler: dict[str, m.SmmKalem]) 
     belge: dict[str, int] = defaultdict(int)
     donem_disi, alinan_satir = 0, 0
     mamul, kartsiz, tursuz = set(), set(), set()
+    # mutabakat (kural 4): miktar toplamı. Ham değer 'Miktar' sütunundan olduğu gibi, başlığın altındaki her satır için alınır.
+    mut = ozet.mutabakat = mb.Mutabakat("miktar")
+    miktar_i = _canias_sutunlari(r.baslik)["adet"]
+
+    def ham_miktar(h: tuple) -> Decimal | None:
+        try:
+            return _satis_sayi(h[miktar_i] if miktar_i < len(h) else None)
+        except BelirsizSayi:
+            return None
+
+    for _, h in r.satirlar:
+        mut.ham(ham_miktar(h))
+    mut.atla("aciklama", satir=len(r.satirlar) - len(satirlar))   # okunan sütunlarının hepsi boş olan satırlar
     for x in satirlar:
         no, kod = x["satir_no"], x["urun_kodu"] or None
         ozet.okunan += 1
         if not kod:
             ozet.atlanan += 1
             ozet.sorun(no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            mut.atla("kodu_bos", x["adet"])
             continue
         if x["adet"] is None:
             ozet.atlanan += 1
             ozet.sorun(no, kod, "Miktar", None, "Miktar boş ya da sayı değil; satır yazılmadı")
+            mut.atla("okunamadi")
             continue
         if x["adet"] < 0:
             ozet.atlanan += 1
             ozet.sorun(no, kod, "Miktar", str(x["adet"]), "Miktar eksi (iade olabilir — doğrulanmalı); satır yazılmadı")
+            mut.atla("eksi_miktar", x["adet"])
             continue
         if x["tarih"] is None:
             ozet.atlanan += 1
             ozet.sorun(no, kod, "Başlangıç Tarihi", None, "Tarih okunamadı; dönem belirlenemedi, satır yazılmadı")
+            mut.atla("okunamadi", x["adet"])
             continue
         if not _donem_ici(d, x["tarih"]):
             donem_disi += 1
+            mut.atla("donem_disi", x["adet"])
             continue
         belge[x.get("belge_tipi") or "(boş)"] += 1
         k = kalemler.get(kod)
         g = grup(k.tur, k.mizan_kodu) if k is not None else None
         if k is None:
             kartsiz.add(kod)
+            mut.atla("karti_yok", x["adet"])
         elif g is None:
             tursuz.add(kod)
+            mut.atla("turu_bos", x["adet"])
         elif g not in SATIS_GRUPLARI:
             mamul.add(kod)
+            mut.atla("mamul", x["adet"])
         else:
             toplam[kod] += x["adet"]
             alinan_satir += 1
+            mut.yaz(x["adet"])
+    mut.kalem = len(toplam)
     u = ozet.uyarilar
     u.append(f"Canias Satış Raporu okundu ('{r.sayfa}' sayfası). Yalnız dönemde kalemi olan hammadde / yarı mamul (150 / 151) kodların "
              f"satış miktarı alınır: {len(toplam)} kalem, {alinan_satir} satır.")

@@ -21,7 +21,11 @@ NEDENLER = {
     "donem_disi": "dönem dışı",
     "hizmet_kodu": "hizmet kodu",
     "kapsam_disi": "kapsam dışı",
-    "karti_yok": "kartı yok",
+    "mamul": "mamul / ticari mal (satışı 620'den bulunur)",
+    "karti_yok": "dönemde kalemi yok",
+    "sifir_kartsiz": "stoku 0 ve dönemde kalemi yok",
+    "turu_bos": "türü / mizan kodu boş",
+    "eksi_miktar": "miktarı eksi (iade olabilir)",
     "secilmedi": "seçilmedi (son alış değil)",
     "sifir_fiyat": "fiyatı sıfır",
     "sifir_miktar": "miktarı sıfır",
@@ -55,15 +59,18 @@ class Mutabakat:
         self.ham_satir += 1
         self.ham_toplam += deger or SIFIR
 
-    def yaz(self, deger: Decimal | None = None) -> None:
-        self.yaz_satir += 1
+    def yaz(self, deger: Decimal | None = None, satir: int = 1) -> None:
+        """`satir`: değer birden çok satırın toplamıysa (kod bazında toplanan okuyucular) o satırların sayısı."""
+        self.yaz_satir += satir
         self.yaz_toplam += deger or SIFIR
 
-    def atla(self, neden: str, deger: Decimal | None = None) -> None:
+    def atla(self, neden: str, deger: Decimal | None = None, satir: int = 1) -> None:
         if neden not in NEDENLER:
             raise ValueError(f"bilinmeyen atlama nedeni: {neden}")
+        if satir <= 0:
+            return
         x = self.atlanan.setdefault(neden, [0, SIFIR])
-        x[0] += 1
+        x[0] += satir
         x[1] += deger or SIFIR
 
     @property

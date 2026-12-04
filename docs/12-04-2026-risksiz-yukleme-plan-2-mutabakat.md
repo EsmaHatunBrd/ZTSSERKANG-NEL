@@ -1,6 +1,6 @@
 # Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
 
-Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a uygulandı, 2b-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a ve 2b uygulandı, 2c-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
 
 ## Amaç
 
@@ -63,6 +63,14 @@ Her adım kendi testleriyle biter ve ayrı commit'lenir.
 - Kullanıcı turunda bulunan tutarsızlık giderildi: Canias Alımlar raporunda masraf seçimi ("Evet / Hayır") değişince önizleme
   yenilenmiyordu; ekranda görünen toplam yazılandan farklı olabiliyordu. Artık Dosya Yükle ve Veri Girişi önizlemesi seçime göre
   yeniden istenir.
+
+**2b notları (04.12.2026):**
+
+- Canias Stok Raporu (Özet / Detay) ve Canias Satış Raporu miktar toplamıyla mutabakat verir. Kod bazında toplanan / elenen satırlar
+  satır sayısına geri bağlandı (ör. iki depo satırı birbirini götürüp stoku 0 çıkan, dönemde kalemi olmayan kod: 2 satır).
+- Yeni neden kodları: `sifir_kartsiz`, `mamul`, `turu_bos`, `eksi_miktar`. Önceden yalnız uyarı metninde geçen ya da hiç sayılmayan
+  satırlar (dönem dışı satış, mamul, kalemi olmayan kod, 'Genel Toplam') artık rakamla görünür.
+- Satış Raporu'nda okunan sütunlarının hepsi boş olan satırlar "veri içermeyen satır" sayılır; ekranda gösterilmez, denetime girer.
 
 **Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
 SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).

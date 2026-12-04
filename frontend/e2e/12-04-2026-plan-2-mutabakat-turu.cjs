@@ -91,6 +91,24 @@ const duz = (s) => s.replace(/\s+/g, " ");
     return metin;
   });
 
+  await adim("Canias Stok Raporu ve Satış Raporu: miktar mutabakatı, toplam satırı ve atlama nedenleri görünür", async () => {
+    await dugme("Listeyi temizle").click();
+    await sayfa.locator('input[type="file"]').first().setInputFiles([dosya("stok-ozet-mutabakat"), dosya("satis-raporu-mutabakat")]);
+    const st = satir("stok-ozet-mutabakat").getByRole("group", { name: "Mutabakat" });
+    await st.waitFor({ timeout: 40000 });
+    const stok = duz(await st.innerText());
+    for (const b of ["Dosyada 3 satır · 30", "yazılacak 1 kalem (1 satır) · 30 (miktar toplamı)", "1 satır toplam satırı (30)", "1 satır okunamadı"])
+      if (!stok.includes(b)) throw new Error(`stok: '${b}' yok: ${stok}`);
+    const sa = satir("satis-raporu-mutabakat").getByRole("group", { name: "Mutabakat" });
+    await sa.waitFor({ timeout: 40000 });
+    const satis = duz(await sa.innerText());
+    for (const b of ["Dosyada 4 satır · 9", "1 satır dönem dışı (4)", "1 satır dönemde kalemi yok (1)", "1 satır miktarı eksi (iade olabilir) (-1)"])
+      if (!satis.includes(b)) throw new Error(`satış: '${b}' yok: ${satis}`);
+    if ((await sayfa.getByText("Fark var", { exact: true }).count()) > 0) throw new Error("'Fark var' çıkmış");
+    await goruntu("3-stok-satis-mutabakat");
+    return `${stok} || ${satis}`;
+  });
+
   await tarayici.close();
   const gecen = sonuc.filter((s) => s.tamam).length;
   console.log(`\n${gecen} / ${sonuc.length} adım geçti`);
