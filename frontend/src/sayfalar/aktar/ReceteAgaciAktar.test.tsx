@@ -58,6 +58,7 @@ const onizleme: AktarimOnizleReceteAgaci = {
     cok_yari_mamullu: 0,
     kartsiz_malzeme: 2,
     dosyadaki_urun_agaci: 40,
+    eksik_receteli: 0,
   },
   kartsiz_malzemeler: ["20.501", "20.502"],
   ornek: null,

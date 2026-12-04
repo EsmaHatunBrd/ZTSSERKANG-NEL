@@ -14,7 +14,8 @@ description: Muhasebe otomasyonu projesinde orkestrator, arayuz ve backend ajanl
 - Tutar gösterimi: `1.234.567,89` (binlik nokta, ondalık virgül), yanında para birimi (TL, USD, EUR).
 - Tarih gösterimi: `GG.AA.YYYY`. Depolama ve API: ISO 8601 (`YYYY-MM-DD`).
 - Para tutarları **asla float ile tutulmaz**: tam sayı kuruş veya Decimal kullanılır. Yuvarlama kuralı açıkça belirtilir.
-- Borç = Alacak dengesi her kayıtta doğrulanır; dengesiz fiş kaydedilmez.
+- Borç = Alacak dengesi her kayıtta doğrulanır; dengesiz fiş kaydedilmez.  
+
 
 ## Veri güvenliği (KVKK)
 - Kişisel veri (ad, TC kimlik, IBAN, telefon) log'a yazılmaz, hata mesajında gösterilmez.

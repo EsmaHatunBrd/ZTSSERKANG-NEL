@@ -54,7 +54,7 @@ describe("çıkışta kalıcı durum", () => {
     const { createElement } = await import("react");
     const { waitFor } = await import("@testing-library/react");
     const { useCikis } = await import("@/api/sorgular/kimlik");
-    sunucu.listen({ onUnhandledRequest: "bypass" });
+    sunucu.listen();
     sunucu.use(
       http.post("*/api/v1/kimlik/cikis", () => new HttpResponse(null, { status: 204 })),
       http.get("*/api/v1/kimlik/ben", () => new HttpResponse(null, { status: 401 })),
