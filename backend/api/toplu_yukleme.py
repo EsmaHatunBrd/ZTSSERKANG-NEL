@@ -86,7 +86,7 @@ class OneriSutunu(BaseModel):
 
 class OneriAlani(OkuyucuAlani):
     onerilen_sira: int | None = None  # OneriSutunu.sira
-    oneri_nedeni: Literal["tam", "kayitli", "benzer_ad", "icerik"] | None = None
+    oneri_nedeni: Literal["tam", "kayitli", "benzer_ad", "icerik", "konum"] | None = None
 
 
 class EslemeOnerisi(BaseModel):

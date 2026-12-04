@@ -27,7 +27,7 @@ _TABLO_TUR = {"urun": "urun", "uretim_hedefi": "hedef", "gider_havuzu": "havuz",
               "satis_gecmisi": "satis", "recete": "recete", "teklif": "teklif"}
 _TABLO_ETIKET = {"urun": "Ürün kartı", "uretim_hedefi": "Üretim hedefi", "gider_havuzu": "Gider havuzu", "ambalaj_sinifi": "Ambalaj sınıfları",
                  "uretim_kapasitesi": "Üretim kapasitesi", "satis_gecmisi": "Satış geçmişi", "malzeme": "Malzeme kartı", "recete": "Reçete",
-                 "senaryo": "Senaryo", "teklif": "Teklif turu", "liste_fiyati": "Liste fiyatı", "smm_donem": "SMM dönemi",
+                 "uretim_adetleri": "Üretim adetleri", "senaryo": "Senaryo", "teklif": "Teklif turu", "liste_fiyati": "Liste fiyatı", "smm_donem": "SMM dönemi",
                  "smm_recete": "SMM reçeteleri", "stok_devri": "Stokta kalan", "smm_kalem": "SMM stok kalemi",
                  "smm_mizan": "SMM mizan satırı", "kullanici": "Kullanıcı",
                  "duzenleme_kilidi": "Düzenleme",   # "Düzenleme" + "kilidi açıldı" = "Düzenleme kilidi açıldı"
@@ -221,7 +221,7 @@ _ALANLAR: dict[str, tuple[str, str]] = {
     # SMM
     "donem": ("Dönem", "metin"), "devir": ("Devralınan dönem", "metin"), "devir_kalem": ("Devralınan kalem", "sayi"),
     "devir_tutar": ("Devir tutarı", "tl"), "kalem": ("Kalem", "sayi"), "recete_satiri": ("Reçete satırı", "sayi"),
-    "uzerine_yazildi": ("Üzerine yazıldı", "evet"), "sorunlu": ("Sorunlu satır", "sayi"), "onayli_kayip": ("Onaylı satır kaybı", "sayi"),
+    "uzerine_yazildi": ("Üzerine yazıldı", "evet"), "sorunlu": ("Sorunlu satır", "sayi"), "sorunlu_onay": ("Okunamayan satır onayı", "evet"), "onayli_kayip": ("Onaylı satır kaybı", "sayi"),
     "kaynak": ("Kaynak", "metin"), "elle_silinen": ("Silinen elle satır", "sayi"), "onceki": ("Önceki dönem", "metin"),
     "guncellenen": ("Güncellenen", "sayi"), "elle_kalem": ("Elle kalem", "sayi"), "elle_ez": ("Elle değerlerin üzerine yazıldı", "evet"),
     "dbs_miktar": ("Dönem başı miktar", "sayi"), "dbs_tutar": ("Dönem başı tutar", "tl"), "alim_miktar": ("Alım miktarı", "sayi"),
@@ -539,7 +539,7 @@ def _degisiklik_satirlari(s: Session, senaryo: int | None, urunler: dict[int, m.
             veri = k.yeni if isinstance(k.yeni, dict) and "urun_kodu" in k.yeni else k.eski
             if isinstance(veri, dict):
                 urun_kodu, sen_id = veri.get("urun_kodu"), veri.get("senaryo_id")
-        elif t == "duzenleme_kilidi":   # arayüz düzenleme kilidinin açılması: çalışma içerikte saklıdır (yoksa her çalışmada görünür)
+        elif t in ("duzenleme_kilidi", "uretim_adetleri"):   # (üretim adetleri: okunamayan satır onayıyla yükleme) arayüz düzenleme kilidinin açılması: çalışma içerikte saklıdır (yoksa her çalışmada görünür)
             sen_id = k.yeni.get("senaryo_id") if isinstance(k.yeni, dict) else None
         elif t == "yukleme_yedegi" and isinstance(k.yeni, dict):   # Fiyat Çalışması yüklemeleri: kapsam = çalışma kimliği
             kapsam = str(k.yeni.get("kapsam") or "")

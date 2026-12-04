@@ -516,6 +516,50 @@ describe("Dosya Yükle — Fiyat Çalışması dosyaları", () => {
     expect(yuklemeler(k)).toEqual(["gider-uygula"]);
   });
 
+  it("üretim adetleri: okunamayan satırı olan dosya açık onay verilene kadar yüklenmez; onay sorunlu_onay olarak gider", async () => {
+    // Risksiz yükleme, kural 2 (Plan 1b): üretim adetlerinde de okunamayan satır atlanıp kalanı yazılır
+    const k = kur([uretim]);
+    kurFiyat(k);
+    const sorunlu = [{ satir: 4, kod: "U-2", alan: "hedef_uretim", deger: "abc", neden: "sayı değil" }];
+    sunucu.use(
+      http.post(`${T}/aktarim/uretim-adetleri/onizle`, () => HttpResponse.json({ ...uretimOnizleme, ozet: ozet({ sorunlu, atlanan: 1 }) })),
+    );
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Uretim.xlsx");
+    await userEvent.type(await screen.findByLabelText("Değişiklik nedeni"), "Aralık güncellemesi");
+    const a = await satir("Uretim.xlsx");
+    expect(await within(a).findByText("1 satır okunamadı")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hepsini yükle (0)" })).toBeDisabled();
+    await userEvent.click(within(a).getByRole("checkbox", { name: /Bu 1 satır olmadan yükle/ }));
+    expect(await within(a).findByText("1 satır atlanacak")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Hepsini yükle (1)" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Evet, yükle" }));
+    expect(await within(a).findByText(/Yüklendi: 1 eklenen/)).toBeInTheDocument();
+    expect(formlar.find((f) => "sorunlu_onay" in f)).toMatchObject({ sorunlu_onay: true, neden: "Aralık güncellemesi" });
+    expect(yuklemeler(k)).toEqual(["uretim-uygula"]);
+  });
+
+  it("üretim adetleri: önizlemede konumdan okunan sütun varsa 'Onay gerekiyor' olur ve 'Sütunları onayla' düğmesi çıkar", async () => {
+    // Plan 1b: tanıma dosyayı adından tanır (tahminli değil); tahmin önizlemede ortaya çıkar (klasik düzen, konumdan okuma)
+    const k = kur([{ ...uretim, okuyucu: "uretim_adetleri" }]);
+    kurFiyat(k);
+    const uyari = "'Net Süre' sütunu başlık adıyla bulunamadı; klasik düzene göre D sütunundan okundu (başlık: 'NS').";
+    sunucu.use(
+      http.post(`${T}/aktarim/uretim-adetleri/onizle`, () =>
+        HttpResponse.json({ ...uretimOnizleme, ozet: ozet({ tahminli: true, uyarilar: [uyari] }) }),
+      ),
+    );
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Uretim.xlsx");
+    await userEvent.type(await screen.findByLabelText("Değişiklik nedeni"), "Aralık güncellemesi");
+    const a = await satir("Uretim.xlsx");
+    expect(await within(a).findByText("Onay gerekiyor")).toBeInTheDocument();
+    expect(within(a).getByRole("button", { name: "Sütunları onayla — Uretim.xlsx" })).toBeEnabled();
+    expect(a).toHaveTextContent("klasik düzene göre D sütunundan okundu");
+    expect(screen.getByRole("button", { name: "Hepsini yükle (0)" })).toBeDisabled();
+    expect(yuklemeler(k)).toEqual([]);
+  });
+
   it("satın alma + üretim adetleri + satış geçmişi: çalışma seçimi görünür; neden girilene kadar ilk ikisi bekler, girilince önizlenir", async () => {
     const k = kur([salma, uretim, satis]);
     kurFiyat(k);

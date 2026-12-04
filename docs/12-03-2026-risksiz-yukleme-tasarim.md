@@ -2,6 +2,15 @@
 
 Tarih: 03.12.2026 · Durum: **onaylandı** (03.12.2026; kural 2 kararı: açık onay). Kural 1, 2 ve 3 uygulandı (04.12.2026, Plan 1); kural 4 (mutabakat) Plan 2'de.
 
+**Plan 1b (04.12.2026) — bağımsız denetimde açık kalan üç kapı kapatıldı:**
+
+- **Konumdan okuma da tahmindir (kural 1).** SMM aylık kaynaklarında "SMM Excel düzeni" (başlığı tanınmayan sütunun bilinen yerinden
+  okunması) ve üretim adetlerinde "klasik düzen" (C-F ve H sütunları) artık `tahminli` sayılır: önizlemede uyarı, yazan istekte 422
+  `tahmin_onayi`. Onay yine kayıtlı eşlemeyle bir kez verilir. Başlığı boş ama dolu sütun onaylanamaz; Excel'de başlık yazılmalıdır.
+- **Üretim adetleri (kural 2).** Okunamayan satır varsa `sorunlu_onay` olmadan 409; onay günlüğe "Üretim adetleri" kaydı olarak düşer.
+- **SMM dönem kitabı (kural 2).** Aşağıdaki "kapsam dışı" notunun istisnası: sayı sütununda metin yazılmış hücreler 0 okunduğu için
+  `sorunlu_onay` olmadan 409 (`alanlar.hucre = true`, sayı = hücre sayısı). Onay ekranı "N hücre 0 okunacak" der.
+
 ## Neden
 
 Esnek Excel girişi dosyaları reddetmemek için iki şey yapıyor: başlığı tanımadığı sütunu **tahmin ediyor** ve okuyamadığı satırı

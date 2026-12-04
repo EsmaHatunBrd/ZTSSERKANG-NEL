@@ -25,7 +25,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from .excel_ortak import (Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, kayitli_eslestir, sablon_denetle,
-                          tahminleri_al)
+                          tahmin_bildir, tahminleri_al)
 from .hatalar import DogrulamaHatasi
 
 YARDIMCI_SAYFALAR = {baslik_anahtari(x) for x in (KIMLIK_SAYFASI, "Örnek", "Açıklama")}   # şablonun okunmayan sayfaları
@@ -225,10 +225,11 @@ def baslik_bul(satirlar: list[tuple], t: Tanim, digerleri: list[Tanim]) -> tuple
                     if baslik is None or not str(baslik).strip():
                         continue   # o yerde başlık yok: sütun dosyada yok sayılır (zorunluysa aşağıda hata)
                     sutun[s.ad] = s.konum
-                    if s.zorunlu:
-                        uyarilar.append(f"'{s.gorunen}' sütunu başlık adıyla bulunamadı; SMM Excel düzenine göre {_harf(s.konum)} sütunundan okundu"
-                                        f" (başlık: '{baslik}'). Değerleri kontrol edin.")
+                    uyarilar.append(f"'{s.gorunen}' sütunu başlık adıyla bulunamadı; SMM Excel düzenine göre {_harf(s.konum)} sütunundan okundu"
+                                    f" (başlık: '{baslik}'). Değerleri kontrol edin.")
                 if all(s.ad in sutun for s in t.sutunlar if s.zorunlu):
+                    if uyarilar:   # konumdan okuma da tahmindir: kullanıcı sütunları onaylamadan (kayıtlı eşleme) yazılmaz
+                        tahmin_bildir(uyarilar, {"okuyucu": t.okuyucu})
                     return n, sutun, uyarilar
                 break
     # 4) akıllı eşleme: sütunlar adının benzerliğinden ve içeriğinden tanınır; tanınanlar uyarı olarak gösterilir

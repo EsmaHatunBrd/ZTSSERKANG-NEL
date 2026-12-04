@@ -74,7 +74,12 @@ export interface FiyatYuklemeGirdisi extends FiyatGirdisi {
   neden: string;
   /** Satır kaybı onayı (409 sonrası true). */
   onay: boolean;
+  /** Okunamayan satırlar olmadan yükleme onayı (yalnız üretim adetlerinde gönderilir; bkz. SORUNLU_ONAYLI). */
+  sorunluOnay?: boolean;
 }
+
+/** Okunamayan satırı atlayıp kalanı yazan türler: sunucu açık onay (sorunlu_onay) olmadan 409 döner. */
+export const SORUNLU_ONAYLI: readonly FiyatTipi[] = ["uretim_adetleri"];
 
 export interface SatirHatasi {
   satir_no: number;
@@ -214,7 +219,7 @@ export function useFiyatYukleme(senaryoId: number | null) {
   );
 
   const yukle = useCallback(
-    async (tip: FiyatTipi, { dosya, senaryo, tarih, neden, onay }: FiyatYuklemeGirdisi): Promise<FiyatYuklemeSonucu> => {
+    async (tip: FiyatTipi, { dosya, senaryo, tarih, neden, onay, sorunluOnay }: FiyatYuklemeGirdisi): Promise<FiyatYuklemeSonucu> => {
       // `onay` yalnız 409 sonrası eklenir (mevcut ekranlardaki gibi; ilk istekte alan gönderilmez).
       const onayAlani = onay ? { onay: true } : {};
       switch (tip) {
@@ -236,7 +241,13 @@ export function useFiyatYukleme(senaryoId: number | null) {
           return { metin: `${u.yazilan} fiyat yazıldı${korunan}`, uyarilar: [] };
         }
         case "uretim_adetleri": {
-          const u = await uretimUygula({ dosya, senaryo: calisma(senaryo), neden, ...onayAlani });
+          const u = await uretimUygula({
+            dosya,
+            senaryo: calisma(senaryo),
+            neden,
+            ...onayAlani,
+            ...(sorunluOnay ? { sorunlu_onay: true } : {}),
+          });
           return { metin: `${u.eklenen} eklenen, ${u.guncellenen} güncellenen`, uyarilar: u.uyarilar };
         }
         case "gider_dagitim": {

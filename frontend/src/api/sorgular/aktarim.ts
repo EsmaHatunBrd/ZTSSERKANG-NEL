@@ -49,6 +49,8 @@ export interface AktarimUygulaDegiskenleri extends AktarimOnizleDegiskenleri {
   sayfalar?: string[];
   /** Satır kaybı onayı (409 `satir_kaybi_onayi` sonrası true ile yeniden gönderilir). */
   onay?: boolean;
+  /** Okunamayan satırlar olmadan yükleme onayı (409 `sorunlu_satir_onayi` sonrası true; üretim adetleri). */
+  sorunlu_onay?: boolean;
 }
 
 // Uç adresi tipe göre değişir; openapi-fetch yolu sabit ister, bu yüzden ilk uca daraltılır (gövde bodySerializer ile kurulur).

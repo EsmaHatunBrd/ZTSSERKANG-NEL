@@ -6,7 +6,7 @@ from decimal import Decimal as D_
 from io import BytesIO
 from openpyxl import load_workbook
 from tests.backend.test_api import istemci  # noqa: F401  (fixture)
-from tests.backend.test_smm_veri import ALIM_BASLIK, _ekim, _rapor, _yukle
+from tests.backend.test_smm_veri import ALIM_BASLIK, _duzeni_onayla, _ekim, _rapor, _yukle
 
 A = "/api/v1"
 H = {"X-Kullanici": "esma"}
@@ -56,6 +56,7 @@ def test_aylik_akis_uctan_uca(istemci):  # noqa: F811
 
     # 2) 7 kaynak sırayla; her yüklemeden sonra o kaynak tamam, eksik listesi kısalır
     dosyalar = _dosyalar()
+    _duzeni_onayla(istemci)
     assert tuple(k["kaynak"] for k in v["kaynaklar"] if k["kaynak"] != "satis") == SIRA   # satış: ayrı kaynak (Canias Satış Raporu); eski alım dosyası onu da yazar
     for kaynak in SIRA:
         r = _yukle(istemci, did, kaynak, dosyalar[kaynak])

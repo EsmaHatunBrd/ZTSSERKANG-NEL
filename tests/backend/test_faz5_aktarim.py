@@ -27,7 +27,8 @@ def _uretim(satirlar, tam=False, baslik7="HEDEF VARDİYALIK ÜRETİM") -> bytes:
     if tam:
         ws.title = "Diğer"; ws = wb.create_sheet("Üretim Adetleri")
     ws.append(["Başlık"])
-    ws.append(["ÜRÜN KODU", "ÜRÜN ADI", "NK", "NS", "TK", "TS", baslik7, "İŞÇİ"])
+    # başlıklar adla tanınır (konumdan okuma tahmin sayılır ve onay ister: bkz. test_tahmin_onayi)
+    ws.append(["ÜRÜN KODU", "ÜRÜN ADI", "NET KAPASİTE", "NET SÜRE", "TOPLAM KAPASİTE", "TOPLAM SÜRE", baslik7, "İŞÇİ"])
     ws.append(["alt"])
     for r in satirlar:
         ws.append(r)

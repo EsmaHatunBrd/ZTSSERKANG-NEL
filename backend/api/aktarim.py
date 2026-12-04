@@ -32,11 +32,12 @@ def uretim_onizle(s: OturumDep, dosya: UploadFile = File(...), senaryo: int = Fo
 
 @router.post("/uretim-adetleri/uygula", response_model=AktarimUygulaUretim, responses=HATA_404_409_422)
 def uretim_uygula(s: OturumDep, dosya: UploadFile = File(...), senaryo: int = Form(...), neden: str = Form(...), onay: bool = ONAY,
-                  kul: str = Depends(kullanici_ver)):
+                  sorunlu_onay: bool = Form(False), kul: str = Depends(kullanici_ver)):
+    """Okunamayan satır varsa 409 `sorunlu_satir_onayi` (`alanlar.sorunlu`: satır sayısı); `sorunlu_onay=true` ile o satırlar olmadan yazılır."""
     sen = hs.senaryo_getir(s, senaryo)
     hs.kilit_denetle(sen)
     with _gecici(dosya) as yol:
-        sonuc = ak.uretim_uygula(s, sen.id, yol, neden, kul, onay, hs.dosya_adi_temizle(dosya.filename))
+        sonuc = ak.uretim_uygula(s, sen.id, yol, neden, kul, onay, hs.dosya_adi_temizle(dosya.filename), sorunlu_onay=sorunlu_onay)
     _kaynak_yaz(sen, dosya)
     return sonuc
 

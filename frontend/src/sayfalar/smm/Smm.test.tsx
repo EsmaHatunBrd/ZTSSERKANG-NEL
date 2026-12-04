@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -133,6 +133,54 @@ describe("SMM", () => {
     expect(durum).toHaveTextContent("Eylül 2026 yüklendi: 2006 stok kalemi");
     expect(durum).toHaveTextContent("1961");
     expect(durum).toHaveTextContent("45 kalemin sarf formülü boş");
+  });
+
+  it("sayı yerine metin yazılmış hücre varsa açık onay sorulur; onaylanınca sorunlu_onay ile yeniden gönderilir", async () => {
+    // Risksiz yükleme, kural 2 (Plan 1b): dönem kitabında metin hücreler 0 okunur; bu ancak açık onayla yazılır
+    let cagri = 0;
+    const alanlar: string[][] = []; // her gönderimde forma eklenen alan adları
+    const ekle = vi.spyOn(FormData.prototype, "append");
+    sunucu.use(
+      http.get(`${T}/smm/donemler`, () => HttpResponse.json({ kayitlar: [] })),
+      http.post(`${T}/smm/donemler/yukle/onizle`, () =>
+        HttpResponse.json({
+          ...{ okunan: 10, yeni: 10, degisen: 0, ayni: 0, silinecek: 0, atlanan: 0, uyarilar: [] },
+          ...{ sorunlu: [{ satir: 3, kod: "HM-1", alan: "DBS · tutar", deger: "yok", neden: "sayı değil" }] },
+          ...{ yil: 2026, ay: 9, donem_ad: "Eylül 2026", mevcut_donem_id: null, kilitli: false, kalem: 10, mevcut_kalem: 0 },
+          ...{ recete_satiri: 4, iscilik: 2, sayfalar: ["DBS"] },
+        }),
+      ),
+      http.post(`${T}/smm/donemler/yukle`, () => {
+        cagri += 1;
+        alanlar.push(ekle.mock.calls.map((c) => String(c[0])));
+        ekle.mockClear();
+        if (cagri === 1)
+          return HttpResponse.json(
+            {
+              hata: "catisma",
+              mesaj: "Dosyada 1 sayı hücresi metin olarak yazılmış.",
+              alanlar: { sorunlu: 1, hucre: true },
+              kod: "sorunlu_satir_onayi",
+            },
+            { status: 409 },
+          );
+        return HttpResponse.json(donem);
+      }),
+    );
+    kurSayfa(<SmmDonemler />);
+    await userEvent.upload(await screen.findByLabelText("SMM dosyası"), new File(["x"], "09-2026 SMM v1.xlsx"));
+    await userEvent.click(screen.getByRole("button", { name: "Önizle" }));
+    await userEvent.click(within(await screen.findByRole("region", { name: "Önizleme" })).getByRole("button", { name: "Yükle" }));
+    const d = await screen.findByRole("dialog", { name: "1 hücre 0 okunacak. Emin misiniz?" });
+    expect(d).toHaveTextContent("1 sayı hücresi metin olarak yazılmış");
+    expect(screen.queryByText("Dosyada 1 sayı hücresi metin olarak yazılmış.")).not.toBeInTheDocument(); // onay, hata kutusu olarak gösterilmez
+    expect(alanlar).toHaveLength(1);
+    expect(alanlar[0]).not.toContain("sorunlu_onay");
+    await userEvent.click(within(d).getByRole("button", { name: "Evet, 0 sayarak yükle" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Eylül 2026 yüklendi");
+    expect(alanlar).toHaveLength(2);
+    expect(alanlar[1]).toContain("sorunlu_onay");
+    ekle.mockRestore();
   });
 
   it("stok tablosu: özet, türe göre, kontrol edilecekler süzgeci sunucuya gider", async () => {

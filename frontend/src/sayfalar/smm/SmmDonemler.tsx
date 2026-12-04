@@ -6,6 +6,7 @@ import { useSmmDonemleri, useSmmDonemOnizle, useSmmReceteKaynagi, useSmmSil, use
 import type { SmmDonem } from "@/api/tipler";
 import { OnayDiyalogu } from "@/bilesenler/OnayDiyalogu";
 import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
+import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
 import { Button } from "@/bilesenler/ui/button";
@@ -197,6 +198,7 @@ export default function SmmDonemler() {
   const yukle = useSmmYukle();
   const onizle = useSmmDonemOnizle();
   const kayip = useSatirKaybiOnayi();
+  const sorunlu = useSorunluSatirOnayi();
   const sil = useSmmSil();
   const { kilitli, neden } = useSmmYazmaKilidi();
   const dosyaRef = useRef<HTMLInputElement>(null);
@@ -207,11 +209,11 @@ export default function SmmDonemler() {
   const [silinecek, setSilinecek] = useState<SmmDonem | null>(null);
   const [yuklenen, setYuklenen] = useState<SmmDonem | null>(null);
 
-  function gonder(uzerineYaz = false, onay = false) {
+  function gonder(uzerineYaz = false, onay = false, sorunluOnay = false) {
     if (!dosya) return;
     setYuklenen(null);
     yukle.mutate(
-      { dosya, yil, ay, uzerineYaz, onay },
+      { dosya, yil, ay, uzerineYaz, onay, sorunluOnay },
       {
         onSuccess: (d) => {
           setYuklenen(d);
@@ -222,8 +224,9 @@ export default function SmmDonemler() {
         },
         onError: (e) => {
           setUstuneYazOnayi(false);
-          // önce "dönem zaten yüklü" (üzerine yaz), sonra "kalem yarıdan az" (satır kaybı) onayı
-          if (kayip.yakala(e, () => gonder(true, true))) return;
+          // önce "dönem zaten yüklü" (üzerine yaz), sonra "kalem yarıdan az" (satır kaybı), sonra "metin hücreler 0 okunacak" onayı
+          if (kayip.yakala(e, () => gonder(true, true, sorunluOnay))) return;
+          if (sorunlu.yakala(e, () => gonder(uzerineYaz, onay, true))) return;
           if (e instanceof ApiHatasi && e.durum === 409 && e.kod !== "donem_kilitli") setUstuneYazOnayi(true);
         },
       },
@@ -231,7 +234,11 @@ export default function SmmDonemler() {
   }
 
   const liste = donemler.data?.kayitlar ?? [];
-  const cakisma = yukle.error instanceof ApiHatasi && yukle.error.durum === 409 && yukle.error.kod !== "donem_kilitli";
+  const cakisma =
+    yukle.error instanceof ApiHatasi &&
+    yukle.error.durum === 409 &&
+    yukle.error.kod !== "donem_kilitli" &&
+    sorunluSatirOnayi(yukle.error) === null;
   const on = onizle.data;
   // seçili ay/yıl için var olan dönem: "Son yükleme — Geri al" şeridi onun için
   const seciliDonem = liste.find((d) => d.yil === yil && d.ay === ay) ?? null;
@@ -319,7 +326,7 @@ export default function SmmDonemler() {
             </Button>
           </div>
           <SmmYuklemeYardimi />
-          {(onizle.error || (yukle.error && !cakisma && !satirKaybi(yukle.error))) && (
+          {(onizle.error || (yukle.error && !cakisma && !satirKaybi(yukle.error) && sorunluSatirOnayi(yukle.error) === null)) && (
             <p role="alert" className="text-sm text-destructive">
               {hataMetni(onizle.error ?? yukle.error)}
             </p>
@@ -436,6 +443,7 @@ export default function SmmDonemler() {
         </OnayDiyalogu>
       )}
       {kayip.diyalog}
+      {sorunlu.diyalog}
       {silinecek && !kilitli && (
         <OnayDiyalogu
           baslik="Dönem silinsin mi?"

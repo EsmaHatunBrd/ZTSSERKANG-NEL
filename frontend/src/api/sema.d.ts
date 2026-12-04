@@ -1300,7 +1300,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Uretim Uygula */
+        /**
+         * Uretim Uygula
+         * @description Okunamayan satır varsa 409 `sorunlu_satir_onayi` (`alanlar.sorunlu`: satır sayısı); `sorunlu_onay=true` ile o satırlar olmadan yazılır.
+         */
         post: operations["uretim_uygula_api_v1_aktarim_uretim_adetleri_uygula_post"];
         delete?: never;
         options?: never;
@@ -2261,6 +2264,7 @@ export interface paths {
          * Yukle
          * @description SMM Excel'i (.xlsx). Dönem verilmezse dosya adından çıkarılır (ör. '09-2026 SMM.xlsx'). Dönem yüklüyse 409; `uzerine_yaz=true` ile baştan yazılır.
          *     Üzerine yazarken dosyadaki kalem dönemdekinin yarısından azsa 409 `satir_kaybi_onayi`; `onay=true` ile yazılır. Kalem yoksa 422 `bos_dosya`.
+         *     Sayı sütununda metin hücre varsa 409 `sorunlu_satir_onayi` (`alanlar.sorunlu`: hücre sayısı); `sorunlu_onay=true` ile 0 sayılarak yazılır.
          */
         post: operations["yukle_api_v1_smm_donemler_yukle_post"];
         delete?: never;
@@ -4752,6 +4756,11 @@ export interface components {
              * @default false
              */
             onay: boolean;
+            /**
+             * Sorunlu Onay
+             * @default false
+             */
+            sorunlu_onay: boolean;
         };
         /** Body_uygula_api_v1_aktarim_stok_devri_uygula_post */
         Body_uygula_api_v1_aktarim_stok_devri_uygula_post: {
@@ -4819,6 +4828,11 @@ export interface components {
              * @default false
              */
             onay: boolean;
+            /**
+             * Sorunlu Onay
+             * @default false
+             */
+            sorunlu_onay: boolean;
         };
         /** Body_yukle_onizle_api_v1_smm_donemler_yukle_onizle_post */
         Body_yukle_onizle_api_v1_smm_donemler_yukle_onizle_post: {
@@ -6847,7 +6861,7 @@ export interface components {
             /** Onerilen Sira */
             onerilen_sira?: number | null;
             /** Oneri Nedeni */
-            oneri_nedeni?: ("tam" | "kayitli" | "benzer_ad" | "icerik") | null;
+            oneri_nedeni?: ("tam" | "kayitli" | "benzer_ad" | "icerik" | "konum") | null;
         };
         /** OneriSutunu */
         OneriSutunu: {

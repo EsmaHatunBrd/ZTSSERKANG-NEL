@@ -95,10 +95,7 @@ def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str 
                 return e
             e, adaylar = akilli_eslestir(satirlar, alanlar, ilk_n)
             if e is not None:
-                if _TAHMIN_YASAK.get():
-                    raise DogrulamaHatasi("Bu dosyanın bazı sütunları tahminle tanındı: " + " ".join(e.tahminler) + " Yüklemeden önce "
-                                          "Dosya Yükle ekranında 'Sütunları onayla' ile eşlemeyi onaylayın.", hata.alanlar, kod="tahmin_onayi")
-                _AKILLI_KULLANILDI.set(True)
+                tahmin_bildir(e.tahminler, hata.alanlar)
                 _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
                 return e
             if adaylar:
@@ -246,6 +243,15 @@ def tahmin_yasagi_ayarla(yasak: bool) -> None:
     (onay kayıtlı eşleme olur). Önizleme ve tanıma isteklerinde False: tahmin yapılır ve `tahminli` diye işaretlenir.
     Bkz. docs/12-03-2026-risksiz-yukleme-tasarim.md, kural 1."""
     _TAHMIN_YASAK.set(bool(yasak))
+
+
+def tahmin_bildir(tahminler: list[str], alanlar: dict | None = None) -> None:
+    """Bir okuyucu sütunu başlık adından değil tahminle (ad benzerliği, içerik ya da bilinen KONUM) okuduğunda çağırır.
+    Yazan istekte 422 `tahmin_onayi` (hiçbir şey yazılmaz); önizleme ve tanımada istek `tahminli` diye işaretlenir."""
+    if _TAHMIN_YASAK.get():
+        raise DogrulamaHatasi("Bu dosyanın bazı sütunları tahminle tanındı: " + " ".join(tahminler) + " Yüklemeden önce "
+                              "Dosya Yükle ekranında 'Sütunları onayla' ile eşlemeyi onaylayın.", alanlar, kod="tahmin_onayi")
+    _AKILLI_KULLANILDI.set(True)
 
 
 def akilli_tahmin_var_mi() -> bool:

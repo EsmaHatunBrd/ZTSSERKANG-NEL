@@ -1,0 +1,134 @@
+
+################ BÖLÜM C1
+
+== C1 · üretim adetleri: 2 okunamayan satır
+  önizle: 200 tahminli=False okunan=3 sorunlu=2 uyarilar=[]
+  [GEÇTİ] sorunlu_onay yok: 409 sorunlu_satir_onayi (sorunlu=2), DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 2} mesaj=Dosyada 2 satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] sorunlu_onay=false: 409 sorunlu_satir_onayi (sorunlu=2), DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 2} mesaj=Dosyada 2 satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] sorunlu_onay='': 409 sorunlu_satir_onayi (sorunlu=2), DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 2} mesaj=Dosyada 2 satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] onay=true (satır kaybı onayı) ama sorunlu_onay yok: 409 sorunlu_satir_onayi (sorunlu=2), DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 2} mesaj=Dosyada 2 satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] sorunlu_onay yalnız sorgu dizgisinde: 409 sorunlu_satir_onayi (sorunlu=2), DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 2} mesaj=Dosyada 2 satır okunamadı. Yüklerseniz bu satırlar yazılmaz ve veri eksik girer. Dosyayı düzeltin ya da bu satırlar olmadan yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] sorunlu_onay=true: 200, yalnız T-1 yazıldı 200 {"eklenen":1,"guncellenen":0,"uyarilar":[]} DB farkı={'degisiklik_kaydi': (0, 2), 'senaryo': (2, 2), 'uretim_kapasitesi': (0, 1), 'yukleme_yedegi': (0, 1)}
+  [GEÇTİ] günlük kaydı: tablo=uretim_adetleri, kullanıcı=esma, sorunlu=2, sorunlu_onay [('uretim_adetleri', 0, 'toplu_yukle', 'esma', '{"senaryo_id": 1, "dosya": "deneme.xlsx", "sorunlu": 2, "sorunlu_onay": true, "_neden": "denetim"}')]
+  [GEÇTİ] /gunluk?senaryo=<bu> 200 ve kayıt görünüyor 200 [{'id': 'degisiklik:1', 'zaman': '2026-12-04T11:12:34.415789+00:00', 'kullanici': 'esma', 'tur': 'diger', 'baslik': 'Üretim adetleri toplu yüklendi', 'urun_kodu': None, 'senaryo_id': 1, 'eski': None, 'yeni': 'Dosya: deneme.xlsx; Sorunlu satır: 2; Okunamayan satır onayı: Evet', 'neden': 'denetim', 'geri_alinabilir': False, 'geri_al': None}]
+  [GEÇTİ] /gunluk?senaryo=<başka> 200 ve kayıt GÖRÜNMÜYOR 200 []
+  [GEÇTİ] GET /gunluk {} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk {'senaryo': 1, 'tur': 'hedef'} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk {'senaryo': 1, 'q': 'Üretim'} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk {'senaryo': 1, 'kullanici': 'esma'} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk {'senaryo': 1, 'urun_kodu': 'T-1'} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk/ozet {'senaryo': 1} bozulmadı (200) 200 
+  [GEÇTİ] GET /gunluk/ozet {} bozulmadı (200) 200 
+  [GEÇTİ] GET /disa-aktar/gunluk.<excel> {'senaryo': 1} bozulmadı (200) 200 
+  [GEÇTİ] GET /disa-aktar/gunluk.<excel> {} bozulmadı (200) 200 
+  [GEÇTİ] sorunsuz dosyada sorunlu_onay=true gönderilse de onay kaydı düşmez 200 kayıt sayısı=1
+  [BİLGİ] bütün satırlar okunamıyor: onaysız / onaylı 409 sorunlu_satir_onayi / 200 {"eklenen":0,"guncellenen":0,"uyarilar":[]} kapasite=[]
+  [BİLGİ] son yüklemeyi geri al 200 {"geri_alinan":{"id":2,"zaman":"2026-12-04T11:12:34","olusturan":"esma","ozet":"1 yeni, 0 değişen ürün","kaynak_dosya":"deneme.xlsx"},"mesaj":"Son yükleme geri  kapasite=[('T-1', '100', '7', '120', '8', '90', '10')]
+  [BİLGİ] kilitli çalışma + sorunlu_onay=true kilit: 405 | uygula: 200 None kapasite=[('T-1', '100', '7', '120', '8', '90', '10')]
+  [BİLGİ] klasik düzen (eşleme B bölümünde kayıtlıysa geçer) + sorunlu satır + sorunlu_onay 422 tahmin_onayi kapasite=[]
+
+################ BÖLÜM C2
+
+== C2 · yeni dönem, DBS tutar hücresi metin
+  [GEÇTİ] önizleme: 1 sorunlu hücre + 'ayrıca onay istenecek' uyarısı 200 sorunlu=[{'satir': 3, 'kod': 'HM-1', 'alan': 'DBS · tutar', 'deger': 'yok', 'neden': "sayı sütununda metin; SMM Excel'i gibi 0 okundu. Hücreyi sayı yapıp yeniden yükleyin."}] uyarilar=["1 sayı hücresi metin olarak yazılmış; SMM Excel'i gibi 0 okunur (sorunlu satırlara bakın). Yüklemek için ayrıca onay istenecek."]
+  [GEÇTİ] yeni dönem, onaysız: 409 sorunlu_satir_onayi {sorunlu:1,hucre:true}, dönem açılmadı 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] yeni dönem, sorunlu_onay=false: 409 sorunlu_satir_onayi {sorunlu:1,hucre:true}, dönem açılmadı 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] yeni dönem, onay=true + uzerine_yaz=true (sorunlu_onay yok): 409 sorunlu_satir_onayi {sorunlu:1,hucre:true}, dönem açılmadı 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] yeni dönem, sorunlu_onay yalnız sorgu dizgisinde: 409 sorunlu_satir_onayi {sorunlu:1,hucre:true}, dönem açılmadı 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] sorunlu_onay=true: 200, günlükte sorunlu=1 + sorunlu_onay + kullanıcı 200 [('esma', '{"donem": "Mart 2025", "dosya": "03-2025 SMM.xlsx", "kalem": 7, "recete_satiri": 6, "uzerine_yazildi": false, "sorunlu": 1, "sorunlu_onay": true}')]
+  [GEÇTİ] /gunluk'ta 'Okunamayan satır onayı' görünüyor [{'id': 'degisiklik:9', 'zaman': '2026-12-04T11:12:35.116009+00:00', 'kullanici': 'esma', 'tur': 'diger', 'baslik': 'SMM dönemi toplu yüklendi', 'urun_kodu': None, 'senaryo_id': None, 'eski': None, 'yeni': 'Dönem: Mart 2025; Dosya: 03-2025 SMM.xlsx; Kalem: 7; Reçete satırı: 6; Üzerine yazıldı: Hayır; Sorunlu satır: 1; Okunamayan satır onayı: Evet', 'neden': None, 'geri_alinabilir': False, 'geri_al': None}]
+
+== C2 · dönem yüklü: uzerine_yaz / onay / sorunlu_onay sırası
+  [GEÇTİ] metinli, hiçbir onay yok (dönem yüklü): 409 kod=None, DB değişmedi 409 kod=None alanlar={'donem_id': 1} mesaj=Mart 2025 dönemi zaten yüklü; üzerine yazmak için onaylayın. DB farkı=YOK
+  [GEÇTİ] metinli, yalnız sorunlu_onay (uzerine_yaz yok): 409 kod=None, DB değişmedi 409 kod=None alanlar={'donem_id': 1} mesaj=Mart 2025 dönemi zaten yüklü; üzerine yazmak için onaylayın. DB farkı=YOK
+  [GEÇTİ] metinli, uzerine_yaz (sorunlu_onay yok): 409 kod=sorunlu_satir_onayi, DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] metinli, uzerine_yaz + onay (sorunlu_onay yok): 409 kod=sorunlu_satir_onayi, DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] küçük+metinli, uzerine_yaz: 409 kod=satir_kaybi_onayi, DB değişmedi 409 kod=satir_kaybi_onayi alanlar={'mevcut': 7, 'yeni': 1, 'silinecek': 6} mesaj=Yeni dosyada 1 kalem var, mevcut veride 7. Yüklerseniz 6 kalem silinecek. Emin misiniz? DB farkı=YOK
+  [GEÇTİ] küçük+metinli, uzerine_yaz + sorunlu_onay (onay yok): 409 kod=satir_kaybi_onayi, DB değişmedi 409 kod=satir_kaybi_onayi alanlar={'mevcut': 7, 'yeni': 1, 'silinecek': 6} mesaj=Yeni dosyada 1 kalem var, mevcut veride 7. Yüklerseniz 6 kalem silinecek. Emin misiniz? DB farkı=YOK
+  [GEÇTİ] küçük+metinli, uzerine_yaz + onay (sorunlu_onay yok): 409 kod=sorunlu_satir_onayi, DB değişmedi 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın. DB farkı=YOK
+  [GEÇTİ] bütün retlerden sonra dönem kalemleri aynı [(7, 250.0)] → [(7, 250.0)]
+  [GEÇTİ] kilitli dönem, metinli + bütün onaylar: 409 kod=donem_kilitli, DB değişmedi 409 kod=donem_kilitli alanlar={'donem_id': 1} mesaj=Mart 2025 dönemi kilitli; değişiklik için önce kilidi açın DB farkı=YOK
+  kilit aç: 200 {"id":1,"yil":2025,"ay":3,"ad":"Mart 2025","kaynak_dosya":"03-2025 SMM.xlsx","finansman":"0","kalem_sayisi":null,"excel_
+  [GEÇTİ] küçük+metinli, üç onay birlikte: 200 kod=None 200 DB farkı={'degisiklik_kaydi': (11, 12), 'excel_sablonu': (1, 1), 'smm_donem': (1, 1), 'smm_iscilik': (2, 0), 'smm_kalem': (7, 1), 'smm_recete_satiri': (6, 0), 'yukleme_yedegi': (4, 5)}
+  [GEÇTİ] üç onaylı yüklemenin günlüğünde sorunlu_onay + onayli_kayip birlikte [('{"donem": "Mart 2025", "dosya": "03-2025 SMM.xlsx", "kalem": 1, "recete_satiri": 0, "uzerine_yazildi": true, "sorunlu": 1, "sorunlu_onay": true, "onayli_kayip": 6}',)]
+  [GEÇTİ] temiz kitap sorunlu_onay istemez (uzerine_yaz ile 200) 
+
+== C2 · tarama kapsamı: hangi sayfadaki metin hücre onay istiyor (yeni dönem 04-2025)
+  '20 KOD' ilk satırlar: [[(15, 0), (18, 1000)], [(0, 'başlık')], [(0, '01-1'), (1, 'Biber salamura'), (2, 1), (3, 'AD'), (4, 'HM-1'), (5, 'HM-1'), (6, 0.5), (7, 'KG'), (20, 8.6), (23, 0.1)], []]
+  [GEÇTİ] metin hücre · DBS miktar (C3): onaysız yazılmadı önizleme 200 sorunlu=1; 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.
+  [GEÇTİ] metin hücre · HM-YM ALIŞ SATIŞ giriş (G3): onaysız yazılmadı önizleme 200 sorunlu=1; 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.
+  [GEÇTİ] metin hücre · HM-YM ALIŞ SATIŞ tutar (K3): onaysız yazılmadı önizleme 200 sorunlu=1; 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.
+  [GEÇTİ] metin hücre · ÜRETİM miktar (O3): onaysız yazılmadı önizleme 200 sorunlu=1; 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.
+  [GEÇTİ] metin hücre · DSS sayım (C3): onaysız yazılmadı önizleme 200 sorunlu=1; 409 kod=sorunlu_satir_onayi alanlar={'sorunlu': 1, 'hucre': True} mesaj=Dosyada 1 sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.
+Traceback (most recent call last):
+  File "C:\Users\esma.akbulut\Desktop\ZTSSERKANGÜNEL\test-dongusu\deneme\12-04-2026-kapi-denetimi-1b.py", line 852, in <module>
+    BOLUMLER[ad]()
+  File "C:\Users\esma.akbulut\Desktop\ZTSSERKANGÜNEL\test-dongusu\deneme\12-04-2026-kapi-denetimi-1b.py", line 620, in bolum_c2
+    ek = f" gider_720={sorgu('select gider_720 from smm_donem where id=?', yid)}"
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\esma.akbulut\Desktop\ZTSSERKANGÜNEL\test-dongusu\deneme\12-04-2026-kapi-denetimi-1b.py", line 82, in sorgu
+    return con.execute(sql, p).fetchall()
+           ^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such column: gider_720
+
+################ BÖLÜM D
+
+== D · TBLRESULT olumlu kontrol (tam ağaç)
+  önizle: ürünler=[('03.ZZ9', 'yeni_urun', 0, True)] eksik_receteli=0 sorunlu(liste)=0 hatalı=[]
+  [GEÇTİ] TBLRESULT olumlu kontrol (tam ağaç): tam ağaç yazılır (200) 200 
+
+== D · BOMT05 olumlu kontrol (tam ağaç)
+  önizle: ürünler=[('03.ZZ8', 'yeni_urun', 0, True)] eksik_receteli=0 sorunlu(liste)=0 hatalı=[]
+  [GEÇTİ] BOMT05 olumlu kontrol (tam ağaç): tam ağaç yazılır (200) 200 
+
+== D · BOMT05 yarı mamul BLOK BAŞLIĞI miktarı metin
+  önizle: ürünler=[('03.ZZ7', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 yarı mamul BLOK BAŞLIĞI miktarı metin: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ7']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ7. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 yarı mamul BLOK BAŞLIĞI miktarı boş
+  önizle: ürünler=[('03.ZZ6', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 yarı mamul BLOK BAŞLIĞI miktarı boş: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ6']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ6. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 yarı mamul BLOK BAŞLIĞI miktarı 0
+  önizle: ürünler=[('03.ZZ5', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 yarı mamul BLOK BAŞLIĞI miktarı 0: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ5']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ5. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 TORUN (16.) blok başlığı miktarı metin
+  önizle: ürünler=[('03.ZZ4', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 TORUN (16.) blok başlığı miktarı metin: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ4']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ4. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 iyi + eksik birlikte seçildi
+  önizle: ürünler=[('03.ZZ2', 'yeni_urun', 1, False), ('03.ZZ3', 'yeni_urun', 0, True)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 iyi + eksik birlikte seçildi: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ2']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ2. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 alt satır miktarı metin
+  önizle: ürünler=[('03.ZZ1', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] BOMT05 alt satır miktarı metin: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ1']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ1. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · TBLRESULT üst satır miktarı metin
+  önizle: ürünler=[('03.ZZ11', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] TBLRESULT üst satır miktarı metin: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ11']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ11. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · TBLRESULT torun satırı miktarı metin
+  önizle: ürünler=[('03.ZZ12', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=1 hatalı=[]
+  [GEÇTİ] TBLRESULT torun satırı miktarı metin: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ12']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ12. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · TBLRESULT 5002 okunamayan satırdan SONRA gelen eksik ürün
+  önizle: ürünler=[('03.ZZ13', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=5000 hatalı=[]
+  [GEÇTİ] TBLRESULT 5002 okunamayan satırdan SONRA gelen eksik ürün: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ13']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ13. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 5002 okunamayan satırdan SONRA blok başlığı bozuk yarı mamul
+  önizle: ürünler=[('03.ZZ14', 'yeni_urun', 1, False)] eksik_receteli=1 sorunlu(liste)=5000 hatalı=[]
+  [GEÇTİ] BOMT05 5002 okunamayan satırdan SONRA blok başlığı bozuk yarı mamul: önizlemede eksik_satir>0 ve seçili değil; uygula 422 eksik_recete; DB değişmedi 422 kod=eksik_recete alanlar={'urunler': ['03.ZZ14']} mesaj=Şu ürünlerin reçetesi eksik (ağacındaki bazı satırlar okunamadı): 03.ZZ14. Eksik reçete yüklenmez; Canias dökümünü düzeltip yeniden yükleyin. DB farkı=YOK
+
+== D · BOMT05 5002 okunamayan satırdan sonra TAM ağaç (yanlış ret olmamalı)
+  önizle: ürünler=[('03.ZZ15', 'yeni_urun', 0, True)] eksik_receteli=0 sorunlu(liste)=5000 hatalı=[]
+  [GEÇTİ] BOMT05 5002 okunamayan satırdan sonra TAM ağaç (yanlış ret olmamalı): tam ağaç yazılır (200) 200 
+  [KALDI] (önceki denetimin 3. yolu) TBLRESULT tüketim kodu BOŞ, miktarı dolu satır: eksik sayılmalı önizle ürünler=[('03.ZZ16', 0, True, 5)] sorunlu=0; uygula 200 None {"uygulanan":[{"kod":"03.ZZ16","versiyon":1,"yeni_urun":true}],"yeni_urun":1,"atlanan":[]}
+
+################ ÖZET
+C1: 19 geçti, 0 kaldı, 4 bilgi
+C2: 24 geçti, 1 kaldı, 0 bilgi
+D: 13 geçti, 1 kaldı, 0 bilgi
+  KALDI: C2 · bölüm istisnayla kesildi
+  KALDI: D · (önceki denetimin 3. yolu) TBLRESULT tüketim kodu BOŞ, miktarı dolu satır: eksik sayılmalı

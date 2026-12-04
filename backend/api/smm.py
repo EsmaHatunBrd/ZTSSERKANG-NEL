@@ -25,11 +25,12 @@ def yukle_onizle(s: OturumDep, dosya: UploadFile = File(...), yil: int | None = 
 
 @router.post("/smm/donemler/yukle", response_model=SmmDonemCikis, responses=HATA_404_409_422)
 def yukle(s: OturumDep, dosya: UploadFile = File(...), yil: int | None = Form(None), ay: int | None = Form(None),
-          uzerine_yaz: bool = Form(False), onay: bool = Form(False), k: str = Depends(kullanici_ver)):
+          uzerine_yaz: bool = Form(False), onay: bool = Form(False), sorunlu_onay: bool = Form(False), k: str = Depends(kullanici_ver)):
     """SMM Excel'i (.xlsx). Dönem verilmezse dosya adından çıkarılır (ör. '09-2026 SMM.xlsx'). Dönem yüklüyse 409; `uzerine_yaz=true` ile baştan yazılır.
-    Üzerine yazarken dosyadaki kalem dönemdekinin yarısından azsa 409 `satir_kaybi_onayi`; `onay=true` ile yazılır. Kalem yoksa 422 `bos_dosya`."""
+    Üzerine yazarken dosyadaki kalem dönemdekinin yarısından azsa 409 `satir_kaybi_onayi`; `onay=true` ile yazılır. Kalem yoksa 422 `bos_dosya`.
+    Sayı sütununda metin hücre varsa 409 `sorunlu_satir_onayi` (`alanlar.sorunlu`: hücre sayısı); `sorunlu_onay=true` ile 0 sayılarak yazılır."""
     icerik = dosya.file.read(ss.MAKS_BAYT + 1)
-    return ss.yukle(s, icerik, dosya.filename or "", yil, ay, uzerine_yaz, k, onay=onay)
+    return ss.yukle(s, icerik, dosya.filename or "", yil, ay, uzerine_yaz, k, onay=onay, sorunlu_onay=sorunlu_onay)
 
 
 @router.get("/smm/donemler/{donem_id}/son-yukleme", response_model=SonYuklemeYaniti, responses=HATA_404_422)

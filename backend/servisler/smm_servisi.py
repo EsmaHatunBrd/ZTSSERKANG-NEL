@@ -214,11 +214,12 @@ def _sablon_degil(wb) -> None:
                               f"ilgili satırdan yükleyin.", {"gelen_sablon": k[0]}, kod="yanlis_sablon")
 
 
-def _sorunlu_tara(satirlar, sayfa: str, kod_i: int, sutunlar: dict[int, str], sorunlu: list[dict], bas: int = 3):
+def _sorunlu_tara(satirlar, sayfa: str, kod_i: int, sutunlar: dict[int, str], sorunlu: list[dict], bas: int = 3, kosul=None):
     """Satırları olduğu gibi geçirir; sayı sütununda metin olarak yazılmış hücreleri `sorunlu` listesine ekler. Değer okuma DEĞİŞMEZ
-    (SMM Excel'i de bu hücreleri hesapta 0 sayar; uygulamanın hesabı Excel'in kendi TABLO'suyla kıyaslandığı için aynı kalır)."""
+    (SMM Excel'i de bu hücreleri hesapta 0 sayar; uygulamanın hesabı Excel'in kendi TABLO'suyla kıyaslandığı için aynı kalır).
+    `kosul`: verilirse yalnız okunan (koşulu sağlayan) satırlar taranır; başlık / ara toplam satırlarındaki metin sorun sayılmaz."""
     for n, r in enumerate(satirlar):
-        for i, alan in sutunlar.items():
+        for i, alan in ({} if kosul is not None and not kosul(r) else sutunlar).items():
             v = _hucre(r, i)
             if isinstance(v, str) and v.strip() and len(sorunlu) < 5000:
                 try:
@@ -324,7 +325,9 @@ def excel_oku(icerik: bytes) -> dict:
                 birim_i, birimler, onceki = BIRIM_SUTUNU[asama], {}, None
                 excel_asama[str(asama)] = birimler
                 elle = asama_elle.setdefault(str(asama), {})
-                degerler = list(_sayfa(wb, ad))
+                # okunan reçete satırlarında (ana kod + malzeme kodu dolu) metin yazılmış sayı hücreleri de 0 okunur: sorunlu sayılır
+                degerler = list(_sorunlu_tara(_sayfa(wb, ad), ad, 4, {2: "ana miktar", 6: "tüketim miktarı", fire_i: "fire oranı"}, sorunlu,
+                                              kosul=lambda r: bool(_metin(_hucre(r, 0)) and _metin(_hucre(r, 4)))))
                 formuller = list(_sayfa(wbf, ad))
                 standart = _standart_formuller(degerler, formuller)
                 for n, r in enumerate(degerler):
@@ -354,7 +357,10 @@ def excel_oku(icerik: bytes) -> dict:
             wbf.close()
         iscilik = []
         if bul("51"):
-            for r in _sayfa(wb, bul("51")):
+            sureler = {9: "vardiya üretimi", 11: "dolum işçi", 12: "etiket işçi", 15: "dolum sn", 16: "dolum adam sn", 17: "etiket sn",
+                       18: "etiket adam sn"}
+            for r in _sorunlu_tara(_sayfa(wb, bul("51")), bul("51"), 1, sureler, sorunlu,
+                                   kosul=lambda r: bool(_metin(_hucre(r, 1)) or _metin(_hucre(r, 2)))):
                 kod = _metin(_hucre(r, 1)) or _metin(_hucre(r, 2))
                 if not kod:
                     continue
@@ -376,7 +382,8 @@ def excel_oku(icerik: bytes) -> dict:
             excel_tablo[kod] = tuple(None if _hucre(r, i) is None else _d(_hucre(r, i)) for i in (3, 7, 14, 20, 21, 22))
         gider_mizan, gider_mizan_tum = {}, {}
         if bul("GİDER MİZAN"):   # 3 haneli hesaplar (710…781): bakiye (G sütunu); 720/730 aşama dağıtımı için ayrıca
-            for r in _sayfa(wb, bul("GİDER MİZAN"), 1):
+            uc_hane = lambda r: bool((h := _metin(_hucre(r, 0))) and len(h) == 3 and h.isdigit())  # noqa: E731
+            for r in _sorunlu_tara(_sayfa(wb, bul("GİDER MİZAN"), 1), bul("GİDER MİZAN"), 0, {6: "bakiye"}, sorunlu, bas=1, kosul=uc_hane):
                 hesap = _metin(_hucre(r, 0))
                 if hesap and len(hesap) == 3 and hesap.isdigit() and hesap not in gider_mizan_tum:
                     gider_mizan_tum[hesap] = str(_d(_hucre(r, 6)))
@@ -526,7 +533,8 @@ def yukle_onizle(s: Session, icerik: bytes, dosya_adi: str, yil: int | None = No
         if mevcut and len(yeni_k) < len(mevcut) / 2:
             uyarilar.append(f"Dosyada {len(yeni_k)} kalem var, dönemde {len(mevcut)}; yüklemek için ayrıca onay istenecek.")
     if veri["sorunlu"]:
-        uyarilar.append(f"{len(veri['sorunlu'])} sayı hücresi metin olarak yazılmış; SMM Excel'i gibi 0 okunur (sorunlu satırlara bakın).")
+        uyarilar.append(f"{len(veri['sorunlu'])} sayı hücresi metin olarak yazılmış; SMM Excel'i gibi 0 okunur (sorunlu satırlara bakın). "
+                        "Yüklemek için ayrıca onay istenecek.")
     if veri["excel_tekrar"]:
         uyarilar.append(f"TABLO sayfasında {len(set(veri['excel_tekrar']))} kod birden çok kez geçiyor; Excel ilk satırı kullanır.")
     return decimal_str({"okunan": len(yeni_k), "yeni": yeni, "degisen": degisen, "ayni": ayni, "silinecek": silinecek, "atlanan": 0,
@@ -551,7 +559,7 @@ def _donem_yedegi(s: Session, d: m.SmmDonem | None) -> dict:
 
 
 def yukle(s: Session, icerik: bytes, dosya_adi: str, yil: int | None = None, ay: int | None = None, uzerine_yaz: bool = False,
-          kullanici: str = "sistem", onay: bool = False) -> dict:
+          kullanici: str = "sistem", onay: bool = False, sorunlu_onay: bool = False) -> dict:
     """SMM Excel'ini dönem olarak yükler. Dönem verilmezse dosya adından (ör. '09-2026 …') çıkarılır. Dönem varsa `uzerine_yaz` gerekir;
     üzerine yazarken dosyadaki kalem dönemdekinin yarısından azsa `onay` da gerekir (409 `satir_kaybi_onayi`). Kalem yoksa 422 `bos_dosya`.
     Yazmadan önce dönemin önceki hâli yedeklenir (geri al)."""
@@ -566,6 +574,11 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, yil: int | None = None, ay:
         kilit_denetle(d)
     mevcut_kalem = (s.scalar(select(func.count()).select_from(m.SmmKalem).where(m.SmmKalem.donem_id == d.id)) or 0) if d is not None else 0
     satir_kaybi_denetle(mevcut_kalem, len(veri["kalemler"]), onay, "kalem")
+    if veri["sorunlu"] and not sorunlu_onay:   # risksiz yükleme, kural 2: 0 okunacak metin hücreler açık onay ister
+        n = len(veri["sorunlu"])
+        raise CatismaHatasi(f"Dosyada {n} sayı hücresi metin olarak yazılmış. Yüklerseniz bu hücreler 0 okunur ve tutarlar eksik girebilir. "
+                            "Dosyayı düzeltin ya da bu hücreler 0 sayılarak yüklemeyi açıkça onaylayın.",
+                            alanlar={"sorunlu": n, "hucre": True}, kod="sorunlu_satir_onayi")
     yedek = _donem_yedegi(s, d)
     yeni = d is None
     if yeni:
@@ -593,7 +606,7 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, yil: int | None = None, ay:
     d.excel_kontrol = excel_karsilastir(kalemler, d.finansman, veri["excel_tablo"], veri["excel_tekrar"])
     s.add(m.DegisiklikKaydi(tablo="smm_donem", kayit_id=d.id, islem="toplu_yukle", eski=None, kullanici=kullanici,
                             yeni={"donem": donem_adi(d), "dosya": d.kaynak_dosya, "kalem": len(kalemler), "recete_satiri": len(veri["receteler"]),
-                                  "uzerine_yazildi": not yeni, **({"sorunlu": len(veri["sorunlu"])} if veri["sorunlu"] else {}),
+                                  "uzerine_yazildi": not yeni, **({"sorunlu": len(veri["sorunlu"]), "sorunlu_onay": True} if veri["sorunlu"] else {}),
                                   **({"onayli_kayip": mevcut_kalem - len(kalemler)} if onay and len(kalemler) < mevcut_kalem else {})}))
     # Müşavir Excel'i için şablon: yüklenen dosyanın olduğu gibi kopyası (bkz. smm_musavir_excel_servisi)
     from . import excel_sablon_deposu as esd

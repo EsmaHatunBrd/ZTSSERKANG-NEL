@@ -21,6 +21,7 @@ import { senaryoEtiketi } from "@/yardimcilar/senaryo";
 import { bugunIso } from "@/yardimcilar/tarih";
 import {
   FIYAT_YAZMA_ALANI,
+  SORUNLU_ONAYLI,
   TARIH_BICIMI,
   fiyatTipi,
   satirHatalari,
@@ -323,6 +324,12 @@ export default function SmmDosyaYukle() {
     return ft ? alanaYazabilir(girisZorunlu, rol, FIYAT_YAZMA_ALANI[ft]) : smmYazabilir;
   };
 
+  /** Okunamayan satırı atlayıp kalanını yazan tür mü (SMM dosyaları, üretim adetleri): öyleyse açık onay ister. */
+  function sorunluOnayGerekir(s: Satir): boolean {
+    const ft = fiyatTipi(s.t);
+    return ft === null || SORUNLU_ONAYLI.includes(ft);
+  }
+
   /** Satırın durumu: rozet ve "Hepsini yükle"ye girip girmeyeceği. */
   function durum(s: Satir): { etiket: string; ton: Ton; hazir: boolean; okunuyor?: boolean } {
     const sonuc = sonuclar[s.id];
@@ -351,8 +358,8 @@ export default function SmmDosyaYukle() {
     const sorunlu = (o.fiyat?.ozet.sorunlu ?? o.recete?.sorunlu ?? o.veri?.sorunlu ?? []).length;
     if (sonuc?.durum === "hata") return { etiket: "Yüklenemedi", ton: "kirmizi", hazir: true };
     if (sonuc?.durum === "vazgecildi") return { etiket: "Vazgeçildi", ton: "sari", hazir: true };
-    // SMM dosyalarında okunamayan satır atlanıp kalanı yazılır: açık onay olmadan yüklenmez (sunucu da 409 döner).
-    if (sorunlu > 0 && !o.fiyat)
+    // SMM dosyalarında ve üretim adetlerinde okunamayan satır atlanıp kalanı yazılır: açık onay olmadan yüklenmez (sunucu da 409 döner).
+    if (sorunlu > 0 && sorunluOnayGerekir(s))
       return sorunluOnaylari[s.id]
         ? { etiket: `${sorunlu} satır atlanacak`, ton: "sari", hazir: true }
         : { etiket: `${sorunlu} satır okunamadı`, ton: "kirmizi", hazir: false };
@@ -379,7 +386,14 @@ export default function SmmDosyaYukle() {
     const ft = fiyatTipi(s.t);
     if (ft) {
       const g = girdiler.get(s.id);
-      const r = await fiyatYukle(ft, { dosya: s.dosya, senaryo: senaryoId, tarih: g?.tarih ?? bugun, neden: g?.neden ?? "", onay });
+      const r = await fiyatYukle(ft, {
+        dosya: s.dosya,
+        senaryo: senaryoId,
+        tarih: g?.tarih ?? bugun,
+        neden: g?.neden ?? "",
+        onay,
+        sorunluOnay: sorunluOnaylari[s.id] === true,
+      });
       return { durum: "yuklendi", metin: r.metin, ozet: null, uyarilar: r.uyarilar };
     }
     if (s.t.yukleme?.tip === "smm_recete") {
@@ -667,7 +681,8 @@ export default function SmmDosyaYukle() {
                     </div>
                   )}
 
-                  {t.taninan && t.tahminli && sonuclar[s.id]?.durum !== "yuklendi" && (
+                  {/* tahmin tanımada (ad benzerliği / içerik) ya da önizlemede (konumdan okuma) ortaya çıkar; ikisinde de onay aynı penceredendir */}
+                  {t.taninan && (t.tahminli || (ozet?.tahminli === true && Boolean(t.okuyucu))) && sonuclar[s.id]?.durum !== "yuklendi" && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       <Button
                         type="button"
@@ -861,7 +876,7 @@ export default function SmmDosyaYukle() {
                           <YuklemeOzetiKutusu ozet={{ ...ozet, uyarilar: [] }} baslik={`${s.dosya.name} — sorunlu satırlar`} />
                         </div>
                       </details>
-                      {o && !o.fiyat && ozet.sorunlu.length > 0 && (
+                      {o && sorunluOnayGerekir(s) && ozet.sorunlu.length > 0 && (
                         <label className="flex items-start gap-2 rounded-md border border-red-600/40 px-3 py-2 text-sm">
                           <input
                             type="checkbox"

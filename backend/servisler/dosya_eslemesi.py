@@ -194,6 +194,21 @@ def _tur_tahmini(p: dict) -> str | None:
     return "kod" if p["kod"] >= 0.6 else "metin"
 
 
+def _bilinen_konumlar(okuyucu: str, oneri: dict[str, tuple[int, str]]) -> dict[str, int]:
+    """Okuyucunun 'bilinen yer' düzeni (alan → sütun sırası): SMM Excel sayfa düzeni ya da üretim adetlerinin klasik düzeni. Yalnız
+    düzenin dayanağı (kod sütunu, üretimde ayrıca hedef) adıyla o yerde bulunmuşsa geçerlidir; değilse boş."""
+    yer = {ad: j for ad, (j, _) in oneri.items()}
+    if okuyucu == "uretim_adetleri":
+        from .aktarim_servisi import _URETIM_KLASIK
+        return dict(_URETIM_KLASIK) if yer.get("urun_kodu") == 0 and yer.get("hedef_uretim") == 6 else {}
+    if okuyucu.startswith("smm:"):
+        from .smm_veri_servisi import TANIMLAR
+        t = next((t for t in TANIMLAR.values() if t.okuyucu == okuyucu and t.yedek_konum), None)
+        if t is not None and (kod := t.sutun(t.kod)).konum is not None and yer.get(kod.ad) == kod.konum:
+            return {s.ad: s.konum for s in t.sutunlar if s.konum is not None}
+    return {}
+
+
 def oner(icerik: bytes, dosya_adi: str, okuyucu: str, baslik_satiri: int | None = None) -> dict:
     """Dosyanın sütunları (başlık, örnek değerler, tür tahmini) ve okuyucunun alanları için önerilen sütunlar. Hiçbir şey yazmaz."""
     o = okuyucu_getir(okuyucu)
@@ -237,6 +252,11 @@ def oner(icerik: bytes, dosya_adi: str, okuyucu: str, baslik_satiri: int | None 
                 if puanlar and puanlar[0][0] >= eo.AD_ESIGI and (len(puanlar) == 1 or puanlar[0][0] - puanlar[1][0] >= eo.AD_FARKI):
                     oneri[a.ad] = (puanlar[0][1], "benzer_ad")
                     bos.remove(puanlar[0][1])
+    # son olarak okuyucunun bilinen yer düzeni: önizlemenin konumdan okuduğu sütunlar pencerede seçili gelsin (kullanıcı kontrol edip onaylar)
+    basliklilar = {s["sira"] for s in sutunlar}
+    for ad, j in _bilinen_konumlar(o.kimlik, oneri).items():
+        if ad not in oneri and j in basliklilar and j not in {x for x, _ in oneri.values()}:
+            oneri[ad] = (j, "konum")
     return {"okuyucu": o.kimlik, "okuyucu_adi": o.ad, "sayfa": sayfa, "baslik_satiri": h, "sutunlar": sutunlar,
             "alanlar": [{**_alan_cikis(a), "onerilen_sira": oneri.get(a.ad, (None, None))[0], "oneri_nedeni": oneri.get(a.ad, (None, None))[1]}
                         for a in alanlar]}

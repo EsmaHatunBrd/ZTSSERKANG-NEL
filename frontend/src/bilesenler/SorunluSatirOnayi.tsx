@@ -19,19 +19,20 @@ export function sorunluSatirOnayi(e: unknown): number | null {
  * `yakala` hata sorunlu satır onayıysa diyaloğu açar ve true döner; onaylanınca `yenidenGonder` çağrılır.
  */
 export function useSorunluSatirOnayi() {
-  const [bekleyen, setBekleyen] = useState<{ adet: number; gonder: () => void } | null>(null);
+  const [bekleyen, setBekleyen] = useState<{ adet: number; hucre: boolean; gonder: () => void } | null>(null);
 
   function yakala(e: unknown, yenidenGonder: () => void): boolean {
     const adet = sorunluSatirOnayi(e);
     if (adet === null) return false;
-    setBekleyen({ adet, gonder: yenidenGonder });
+    // `alanlar.hucre`: SMM dönem kitabı — satır atlanmaz, sayı yerine metin yazılmış hücreler 0 okunur.
+    setBekleyen({ adet, hucre: e instanceof ApiHatasi && e.alanlar.hucre === true, gonder: yenidenGonder });
     return true;
   }
 
   const diyalog = bekleyen ? (
     <OnayDiyalogu
-      baslik={`${bekleyen.adet} satır yazılmayacak. Emin misiniz?`}
-      onayMetni="Evet, bu satırlar olmadan yükle"
+      baslik={bekleyen.hucre ? `${bekleyen.adet} hücre 0 okunacak. Emin misiniz?` : `${bekleyen.adet} satır yazılmayacak. Emin misiniz?`}
+      onayMetni={bekleyen.hucre ? "Evet, 0 sayarak yükle" : "Evet, bu satırlar olmadan yükle"}
       onOnayla={() => {
         const g = bekleyen.gonder;
         setBekleyen(null);
@@ -39,7 +40,16 @@ export function useSorunluSatirOnayi() {
       }}
       onVazgec={() => setBekleyen(null)}
     >
-      <p>Dosyada {bekleyen.adet} satır okunamadı (önizlemedeki sorunlu satırlar). Yüklerseniz bu satırlar yazılmaz ve veri eksik girer.</p>
+      {bekleyen.hucre ? (
+        <p>
+          Dosyada {bekleyen.adet} sayı hücresi metin olarak yazılmış (önizlemedeki sorunlu satırlar). Yüklerseniz bu hücreler 0 okunur ve
+          tutarlar eksik girebilir.
+        </p>
+      ) : (
+        <p>
+          Dosyada {bekleyen.adet} satır okunamadı (önizlemedeki sorunlu satırlar). Yüklerseniz bu satırlar yazılmaz ve veri eksik girer.
+        </p>
+      )}
       <p className="text-muted-foreground">
         En güvenlisi dosyayı düzeltip yeniden yüklemektir. Onaylarsanız onayınız değişiklik günlüğüne yazılır.
       </p>

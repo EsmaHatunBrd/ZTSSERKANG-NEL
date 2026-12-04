@@ -32,6 +32,7 @@ const NEDEN_ADI: Record<NonNullable<OneriAlani["oneri_nedeni"]>, string> = {
   kayitli: "kayıtlı eşleme",
   benzer_ad: "adı benziyor",
   icerik: "içeriğinden",
+  konum: "bilinen yerinden",
 };
 
 const AYRAC = " › ";

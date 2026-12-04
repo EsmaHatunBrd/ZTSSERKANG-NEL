@@ -34,6 +34,16 @@ def _ekim(istemci):
     return r.json()["id"]
 
 
+def _duzeni_onayla(istemci):
+    """SMM Excel sayfa düzenindeki genel başlıklar ('Miktar', 'Tutar', 'TOPLAM') adla tanınmaz; konumdan okuma tahmin sayıldığı için
+    kullanıcı sütunları bir kez onaylar (kayıtlı eşleme). Testler bu onayı baştan verir (risksiz yükleme, Plan 1b)."""
+    for okuyucu, kod, harita in (("smm:iade", "Malzeme (Sınıf) Kodu", {"miktar": "Miktar", "tutar": "Tutar"}),
+                                 ("smm:uretim", "MalzemeKodu", {"miktar": "TOPLAM"}), ("smm:sayim", "StokKartıKodu", {"miktar": "Miktar"}),
+                                 ("smm:sahit", "StokKodu", {"miktar": "Miktar"})):
+        r = istemci.post(f"{A}/toplu-yukleme/eslemeler", json={"okuyucu": okuyucu, "harita": harita, "basliklar": [kod, *harita.values()]})
+        assert r.status_code == 201, r.text
+
+
 def _yukle(istemci, did, kaynak, icerik, sorunlu_onay=False):
     """`sorunlu_onay`: okunamayan satırı olan dosyada açık onay (yoksa 409 `sorunlu_satir_onayi`)."""
     return istemci.post(f"{A}/smm/donemler/{did}/veri/{kaynak}", files={"dosya": (f"{kaynak}.xlsx", icerik)},
@@ -62,6 +72,7 @@ def test_kontrol_listesi_ve_kaynak_yukleme(istemci):  # noqa: F811
     st = istemci.get(f"{A}/smm/donemler/{did}/stok").json()
     assert D_(next(x for x in st["kayitlar"] if x["kod"] == "HM-1")["alim_miktar"]) == 50
     # sayım, üretim, gider mizanı
+    _duzeni_onayla(istemci)
     assert _yukle(istemci, did, "sayim", _rapor(["StokKartıKodu", "Ad", "Miktar"], [["HM-1", "Biber", 30]], "DSS")).status_code == 200
     assert _yukle(istemci, did, "uretim", _rapor(["MalzemeKodu", "Ad"] + [""] * 12 + ["TOPLAM"], [["01-1", "Biber salamura"] + [0] * 12 + [200]]
                                                   )).status_code == 200

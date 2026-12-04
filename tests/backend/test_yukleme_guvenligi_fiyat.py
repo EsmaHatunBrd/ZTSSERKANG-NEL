@@ -269,7 +269,9 @@ def test_uretim_adetleri_bozuk_sayi_sorunlu_yazilmaz_ve_geri_al(istemci, oturum)
     icerik = _kitap(b, [["U-1", "A", 95], ["U-2", "B", "#DIV/0!"]])
     g = _yolla(istemci, UA + "/onizle", icerik, senaryo=sid).json()
     assert g["ozet"]["sorunlu"][0]["kod"] == "U-2" and g["ozet"]["okunan"] == 2 and g["ozet"]["degisen"] == 1
-    assert _yolla(istemci, UA + "/uygula", icerik, senaryo=sid, neden="rev").status_code == 200
+    r = _yolla(istemci, UA + "/uygula", icerik, senaryo=sid, neden="rev")   # okunamayan satır: açık onay olmadan yazılmaz (kural 2)
+    assert r.status_code == 409 and r.json()["kod"] == "sorunlu_satir_onayi"
+    assert _yolla(istemci, UA + "/uygula", icerik, senaryo=sid, neden="rev", sorunlu_onay="true").status_code == 200
     kap = {k.urun_kodu: k for k in oturum.scalars(select(m.UretimKapasitesi).where(m.UretimKapasitesi.senaryo_id == sid))}
     assert set(kap) == {"U-1"} and kap["U-1"].hedef_uretim == D_(95)   # U-2 yazılmadı (0 da yazılmadı)
     assert istemci.post(f"{API}/{UA}/son-yuklemeyi-geri-al?senaryo={sid}", headers=H).status_code == 200

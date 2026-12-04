@@ -45,7 +45,22 @@ function yuklemeSonrasi(qc: ReturnType<typeof useQueryClient>) {
 export function useSmmYukle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ dosya, yil, ay, uzerineYaz, onay }: { dosya: File; yil?: number; ay?: number; uzerineYaz?: boolean; onay?: boolean }) =>
+    mutationFn: ({
+      dosya,
+      yil,
+      ay,
+      uzerineYaz,
+      onay,
+      sorunluOnay,
+    }: {
+      dosya: File;
+      yil?: number;
+      ay?: number;
+      uzerineYaz?: boolean;
+      onay?: boolean;
+      /** Sayı yerine metin yazılmış hücreler 0 sayılarak yüklensin (409 `sorunlu_satir_onayi` sonrası true). */
+      sorunluOnay?: boolean;
+    }) =>
       cagir(
         api.POST("/api/v1/smm/donemler/yukle", {
           body: {} as never,
@@ -56,6 +71,7 @@ export function useSmmYukle() {
               ...(ay ? { ay: String(ay) } : {}),
               ...(uzerineYaz ? { uzerine_yaz: "true" } : {}),
               ...(onay ? { onay: "true" } : {}),
+              ...(sorunluOnay ? { sorunlu_onay: "true" } : {}),
             }),
         }),
       ),

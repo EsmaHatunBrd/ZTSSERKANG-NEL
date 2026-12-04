@@ -124,16 +124,44 @@ def _uretim_sayisi(v, alan: str):
     return (d if d is not None else SIFIR), None
 
 
+def _klasik_duzen(e, hepsi: list) -> list[str]:
+    """Klasik düzende (kod A, hedef G) başlığı tanınmayan sütunları bilinen yerinden okur; okunan her sütun için uyarı döner.
+    O yerde ne başlık ne veri varsa konumdan okunmaz. Kayıtlı eşleme yalnız bazı sütunları kapsıyorsa kalanlar yine konumdan okunur ve
+    tahmin sayılır (sessizce 0 yazılmaz): kullanıcı eşlemeyi tamamlar."""
+    from openpyxl.utils import get_column_letter
+    if not (e.sutun.get("urun_kodu") == 0 and e.sutun.get("hedef_uretim") == 6):
+        return []
+    alan = {a.ad: a for a in uretim_alanlari()}
+    baslik = list(hepsi[e.satir - 1] or ())
+    dolu = set(e.sutun.values())
+    notlar = []
+    for a, i in _URETIM_KLASIK.items():
+        if a in e.sutun or i in dolu:
+            continue
+        ad = str(baslik[i]).strip() if i < len(baslik) and baslik[i] is not None else ""
+        # başlığın altındaki birim satırı ('(adet)', '(saat)') veri değildir
+        veri_var = any(i < len(r or ()) and r[i] not in (None, "") and not (isinstance(r[i], str) and r[i].strip().startswith("("))
+                       for r in hepsi[e.satir:])
+        if not ad and not veri_var:
+            continue
+        e.sutun[a] = i
+        harf = get_column_letter(i + 1)
+        notlar.append(f"'{alan[a].gorunen}' sütunu başlık adıyla bulunamadı; klasik düzene göre {harf} sütunundan okundu (başlık: '{ad}')."
+                      if ad else f"'{alan[a].gorunen}' sütunu başlıksız {harf} sütunundan okundu; Excel'de {harf} sütununa başlık yazın.")
+    return notlar
+
+
 def uretim_oku(wb) -> dict:
     """Üretim Adetleri sayfası (başlıklar adla, esnek). Başlığın hemen altındaki birim satırı ('(adet)', '(saat)') atlanır.
-    Dönüş: {"satirlar": [...], "sorunlu": [...], "okunan": n}. Sayısı okunamayan satır sorunludur, yazılmaz."""
-    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi
+    Dönüş: {"satirlar": [...], "sorunlu": [...], "okunan": n, "uyarilar": [...]}. Sayısı okunamayan satır sorunludur, yazılmaz.
+    Konumdan okunan sütun tahmindir: önizlemede uyarı ve `tahminli`, yazan istekte 422 `tahmin_onayi` (bkz. excel_ortak.tahmin_bildir)."""
+    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi, tahmin_bildir
     from .yukleme_guvenligi import sorunlu as sorunlu_satir
     hepsi = list(wb[SAYFA_URETIM].iter_rows(values_only=True))
     e = baslik_satirini_bul(iter(hepsi), uretim_alanlari(), ne="üretim adetleri dosyası", akilli=True, okuyucu="uretim_adetleri")
-    if e.sutun.get("urun_kodu") == 0 and e.sutun.get("hedef_uretim") == 6:
-        for a, i in _URETIM_KLASIK.items():
-            e.sutun.setdefault(a, i)
+    konum_notlari = _klasik_duzen(e, hepsi)
+    if konum_notlari:
+        tahmin_bildir(konum_notlari, {"okuyucu": "uretim_adetleri"})
     sayisal = kapasite_servisi.SAYISAL_ALANLAR
     hucre = lambda r, a: (r[e.sutun[a]] if a in e.sutun and e.sutun[a] < len(r) else None)
     satirlar, sorunlu, okunan = [], [], 0
@@ -158,7 +186,7 @@ def uretim_oku(wb) -> dict:
             satir[a] = d
         if not hatali:
             satirlar.append(satir)
-    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan}
+    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "uyarilar": konum_notlari}
 
 
 def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
@@ -170,7 +198,7 @@ def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
     if not okunan["okunan"]:
         raise DogrulamaHatasi("Üretim Adetleri sayfasında satır yok; mevcut veri değiştirilmedi.", kod="bos_dosya")
     mevcut = {k.urun_kodu: k for k in s.scalars(select(m.UretimKapasitesi).where(m.UretimKapasitesi.senaryo_id == senaryo_id))}
-    out = {"yeni": [], "degisen": [], "ayni": 0, "uyarilar": [], "_yazilacak": []}
+    out = {"yeni": [], "degisen": [], "ayni": 0, "uyarilar": list(okunan["uyarilar"]), "_yazilacak": [], "_sorunlu": okunan["sorunlu"]}
     gorulen: set[str] = set()
     tekrar = 0
     for r in satirlar:
@@ -201,11 +229,18 @@ def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
 
 
 def uretim_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, neden: str, kullanici: str = "sistem", onay: bool = False,
-                  kaynak_dosya: str | None = None) -> dict:
-    """Upsert: dosyada olmayan ürünlerin kapasitesi silinmez (satır kaybı yok). Yazmadan önce değişecek kayıtların yedeği alınır."""
+                  kaynak_dosya: str | None = None, sorunlu_onay: bool = False) -> dict:
+    """Upsert: dosyada olmayan ürünlerin kapasitesi silinmez (satır kaybı yok). Yazmadan önce değişecek kayıtların yedeği alınır.
+    Okunamayan satır varsa 409 `sorunlu_satir_onayi`; `sorunlu_onay` ile o satırlar olmadan yazılır ve onay günlüğe düşer."""
+    from .excel_ortak import sorunlu_onayi_denetle
     from .yukleme_guvenligi import kapasite_icerik
     neden = _neden_kontrol(neden)
     on = uretim_onizle(s, senaryo_id, dosya_yolu)
+    sorunlu_onayi_denetle(on["_sorunlu"], sorunlu_onay)
+    if on["_sorunlu"]:
+        s.add(m.DegisiklikKaydi(tablo="uretim_adetleri", kayit_id=0, islem="toplu_yukle", eski=None, kullanici=kullanici,
+                                yeni={"senaryo_id": senaryo_id, "dosya": kaynak_dosya, "sorunlu": len(on["_sorunlu"]), "sorunlu_onay": True,
+                                      "_neden": neden}))
     yeni_kodlar = {y["urun_kodu"] for y in on["yeni"]}
     if on["_yazilacak"]:
         mevcut = {k.urun_kodu: k for k in s.scalars(select(m.UretimKapasitesi).where(m.UretimKapasitesi.senaryo_id == senaryo_id))}

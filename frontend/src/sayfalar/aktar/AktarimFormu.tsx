@@ -13,6 +13,7 @@ import { Girdi } from "@/bilesenler/Girdi";
 import { Button } from "@/bilesenler/ui/button";
 import { SablonIndir, YuklemeYardimi, type SablonKimligi } from "@/bilesenler/SablonIndir";
 import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
+import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { bugunIso } from "@/yardimcilar/tarih";
@@ -73,6 +74,7 @@ export function AktarimFormu<T extends AktarimTipi>({
   const onizle = useAktarimOnizle(tip);
   const uygula = useAktarimUygula(tip);
   const kayip = useSatirKaybiOnayi();
+  const sorunlu = useSorunluSatirOnayi();
 
   const onizleme = onizle.data;
   const hataKodlari = onizleme && hatalar ? hatalar(onizleme) : [];
@@ -111,10 +113,22 @@ export function AktarimFormu<T extends AktarimTipi>({
       ...(uygulaEk && onizleme ? uygulaEk(onizleme) : {}),
     };
     // 409 satir_kaybi_onayi: "N kalem silinecek" diye sorulur, onaylanırsa onay=true ile yeniden gönderilir.
-    uygula.mutate(d, { onError: (e) => kayip.yakala(e, () => uygula.mutate({ ...d, onay: true })) });
+    // 409 sorunlu_satir_onayi: "N satır yazılmayacak" diye sorulur, onaylanırsa sorunlu_onay=true ile yeniden gönderilir.
+    const gonder = (ek: Partial<AktarimUygulaDegiskenleri>) =>
+      uygula.mutate(
+        { ...d, ...ek },
+        {
+          onError: (e) => {
+            if (kayip.yakala(e, () => gonder({ ...ek, onay: true }))) return;
+            sorunlu.yakala(e, () => gonder({ ...ek, sorunlu_onay: true }));
+          },
+        },
+      );
+    gonder({});
   }
 
-  const hata = hataMetniVarsa(onizle.error) ?? (satirKaybi(uygula.error) ? null : hataMetniVarsa(uygula.error));
+  const onayBekliyor = !!satirKaybi(uygula.error) || sorunluSatirOnayi(uygula.error) !== null;
+  const hata = hataMetniVarsa(onizle.error) ?? (onayBekliyor ? null : hataMetniVarsa(uygula.error));
   const ozet = (onizleme as { ozet?: YuklemeOzetiT } | undefined)?.ozet;
   const sonuc = uygula.data;
 
@@ -232,6 +246,7 @@ export function AktarimFormu<T extends AktarimTipi>({
       )}
 
       {kayip.diyalog}
+      {sorunlu.diyalog}
 
       {sonuc && (
         <section aria-label="Aktarım özeti" className="flex flex-col gap-3">
