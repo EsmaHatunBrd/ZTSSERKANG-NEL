@@ -198,7 +198,10 @@ def test_reddedilen_dosya_veriyi_degistirmez(istemci, ad):  # noqa: F811
 def test_finallist_bozuk_satir_atlanir_kalani_yuklenir(istemci):  # noqa: F811
     s = [list(r) for r in F_SATIRLAR]
     s[2][5] = "yok"   # ETK-1 miktarı sayı değil
+    # okunamayan satır açık onay olmadan yazılmaz (risksiz yükleme, kural 2); onayla kalan satırlar yüklenir
     r = istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("bozuk.xlsx", _f(satirlar=s))})
+    assert r.status_code == 409 and r.json()["kod"] == "sorunlu_satir_onayi", r.text
+    r = istemci.post(f"{A}/smm/receteler/yukle", files={"dosya": ("bozuk.xlsx", _f(satirlar=s))}, data={"sorunlu_onay": "true"})
     assert r.status_code == 200, r.text
     o = r.json()
     assert o["atlanan"] == 1 and o["sorunlu"][0]["kod"] == "03-1 / ETK-1" and o["satir_sayisi"] == 4

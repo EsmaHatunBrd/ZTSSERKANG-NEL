@@ -352,3 +352,32 @@ def test_eksik_receteli_urun_secilse_de_yazilmaz(istemci, oturum):
     r = _post(c, "uygula", _t(satirlar=bozuk), sid, neden="deneme", urunler=["03.001"])
     assert r.status_code == 422 and r.json()["kod"] == "eksik_recete" and "03.001" in r.json()["mesaj"], r.text
     assert _aktif(oturum, "03.001", sid) is None   # hiçbir şey yazılmadı
+
+
+# ---------------------------------------------------------------- 04.12.2026 bağımsız denetim bulguları (kural 3)
+def test_bomt05_yari_mamul_blok_basligi_okunamazsa_mamul_eksik_sayilir(istemci, oturum):
+    # Blok başlığının miktarı okunamayan yarı mamulün ağacı hiç yazılmaz; onu içeren mamulde yaprak gibi görünür: reçete eksiktir
+    c = istemci; sid = _senaryo(c)
+    bozuk = [list(r) for r in F_AGAC]
+    bozuk[3][5] = "yok"   # 02.001 blok başlığının miktarı
+    g = _post(c, "onizle", _f(satirlar=bozuk), sid).json()
+    u = next(x for x in g["urunler"] if x["kod"] == "03.001")
+    assert u["eksik_satir"] >= 1 and u["secili"] is False and g["sayilar"]["eksik_receteli"] == 1, u
+    r = _post(c, "uygula", _f(satirlar=bozuk), sid, neden="deneme", urunler=["03.001"])
+    assert r.status_code == 422 and r.json()["kod"] == "eksik_recete", r.text
+    assert _aktif(oturum, "03.001", sid) is None
+
+
+def test_sorunlu_listesi_sinirindan_sonraki_okunamayan_satir_da_eksik_sayilir(istemci, oturum, monkeypatch):
+    from backend.servisler import smm_excel_okuyucu as sx
+    monkeypatch.setattr(sx, "SORUNLU_SINIRI", 3)
+    c = istemci; sid = _senaryo(c)
+    # önce 5 bozuk satırlı başka bir ürün (liste 3'te kesilir), sonra üst satırı bozuk 03.001
+    once = [_tb("03.900", "Dolgu")] + [_ts("03.900", "Dolgu", i, f"X-{i}", "x", "yok") for i in range(1, 6)]
+    bozuk = [list(r) for r in T_AGAC]
+    bozuk[2][7] = "yok"
+    g = _post(c, "onizle", _t(satirlar=once + bozuk), sid).json()
+    u = next(x for x in g["urunler"] if x["kod"] == "03.001")
+    assert u["eksik_satir"] == 1 and u["secili"] is False, u
+    r = _post(c, "uygula", _t(satirlar=once + bozuk), sid, neden="deneme", urunler=["03.001"])
+    assert r.status_code == 422 and r.json()["kod"] == "eksik_recete", r.text

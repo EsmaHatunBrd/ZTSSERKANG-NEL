@@ -155,10 +155,12 @@ def agac_onizle(s: Session, senaryo_id: int, icerik: bytes, ayrinti: str | None 
     fiyati_sifirlanan: set[str] = set()
     # Okuyucunun atladığı (miktarı / seviyesi okunamayan) satırlar: sorunlu kaydın kodu 'ürün ağacı kodu / malzeme kodu' biçimindedir.
     # Satırı atlanan ağaç eksiktir; o ağacı içeren her mamulün reçetesi de eksik çıkar (bileşenin maliyeti reçetede olmaz).
+    # Blok başlığının (üst kalem) miktarı okunamayan ağaç hiç yazılmaz: kayıt yalnız ağacın koduyla ve "Miktar" alanıyla düşer; o ağaç
+    # da eksiktir (içeren mamulde yaprak gibi görünür). Sayaç kesilmez (bkz. Ozet.sorun_sayaci); liste 5000 kayıtta kesilir.
     atlanan_satir: dict[str, int] = defaultdict(int)
-    for x in okuma.sorunlu:
-        if x.get("kod") and " / " in x["kod"]:
-            atlanan_satir[x["kod"].split(" / ")[0]] += 1
+    for (k, alan), n in okuma.sorun_sayaci.items():
+        if k and (" / " in k or alan == "Miktar"):
+            atlanan_satir[k.split(" / ")[0]] += n
     for kod in mamuller:
         ad = (receteler[kod]["ad"] or kod)[:200]
         try:

@@ -95,7 +95,13 @@ class Ozet:
     uyarilar: list[str] = field(default_factory=list)
     tahminli: bool = False   # sütunlar akıllı tahminle tanındı (bkz. excel_ortak.akilli_tahmin_var_mi)
 
+    # (kod, alan) → okunamayan satır sayısı. `sorunlu` listesi SORUNLU_SINIRI'nda kesilir; bu sayaç kesilmez (eksik reçete denetimi
+    # listeye değil buna bakar: sınırdan sonra gelen okunamayan satır da sayılır).
+    sorun_sayaci: dict = field(default_factory=dict)
+
     def sorun(self, satir: int | None, kod, alan: str | None, deger, neden: str) -> None:
+        anahtar = (None if kod is None else str(kod), alan)
+        self.sorun_sayaci[anahtar] = self.sorun_sayaci.get(anahtar, 0) + 1
         if len(self.sorunlu) < SORUNLU_SINIRI:
             self.sorunlu.append({"satir": satir, "kod": None if kod is None else str(kod)[:60], "alan": alan,
                                  "deger": None if deger is None else str(deger)[:120], "neden": neden})
