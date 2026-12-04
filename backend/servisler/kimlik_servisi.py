@@ -62,12 +62,17 @@ def _sifre_denetle(sifre: str) -> None:
         raise DogrulamaHatasi(f"Şifre en az {EN_KISA_SIFRE} karakter olmalı.", {"sifre": "kısa"})
 
 
+def salt_okunur_post_mu(yontem: str, yol: str) -> bool:
+    """Veri yazmayan POST mu (önizleme, tanıma, hesap, çıktı indirme)."""
+    return yontem == "POST" and bool(_SALT_OKUNUR_POST.search(yol.rstrip("/")))
+
+
 def yazabilir_mi(rol: str, yontem: str, yol: str) -> bool:
     """Rolün bu isteği yapmaya izni var mı (okuma her rolde serbest; kullanıcı yönetimi ayrıca denetlenir)."""
     if yontem not in _YAZMA:
         return True
     yol = yol.rstrip("/")
-    if yontem == "POST" and _SALT_OKUNUR_POST.search(yol):
+    if salt_okunur_post_mu(yontem, yol):
         return True
     if rol in ("genel_direktor", "muhasebe"):
         return True

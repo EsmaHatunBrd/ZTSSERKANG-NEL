@@ -22,6 +22,8 @@ export interface YuklemeOzetiT {
   atlanan: number;
   sorunlu: SorunluSatirT[];
   uyarilar: string[];
+  /** Sütunlar akıllı tahminle tanındı: kullanıcı onaylamadan yüklenmez. */
+  tahminli?: boolean;
 }
 
 const GOSTERILEN = 50;

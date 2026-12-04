@@ -27,7 +27,7 @@ from . import smm_canias_okuyucu as co
 from . import smm_excel_okuyucu as eo
 from . import yukleme_yedegi as yy
 from .donusum import decimal_str
-from .excel_ortak import baslik_anahtari, satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
+from .excel_ortak import akilli_tahmin_var_mi, baslik_anahtari, satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
 from .hatalar import CatismaHatasi, DogrulamaHatasi
 from .smm_mizan_servisi import elle_sayisi, elle_uyarisi
 from .smm_servisi import MAKS_BAYT, SIFIR, _d, _metin, donem_adi, donem_cikis, donem_getir, kilit_denetle
@@ -129,7 +129,7 @@ def _oku(icerik: bytes, kaynak: str, wb=None) -> tuple[eo.Okunan, eo.Ozet]:
     finally:
         if kendi:
             wb.close()
-    ozet = eo.Ozet(okunan=len(o.satirlar), uyarilar=list(o.uyarilar))
+    ozet = eo.Ozet(okunan=len(o.satirlar), uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi())
     if baslik_anahtari(o.sayfa) not in {baslik_anahtari(a) for a in t.sayfalar}:
         ozet.uyarilar.insert(0, f"'{t.sayfalar[0]}' adlı sayfa yok; '{o.sayfa}' sayfası okundu.")
     return o, ozet

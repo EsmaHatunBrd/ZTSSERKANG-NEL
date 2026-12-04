@@ -93,6 +93,7 @@ class Ozet:
     atlanan: int = 0
     sorunlu: list[dict] = field(default_factory=list)
     uyarilar: list[str] = field(default_factory=list)
+    tahminli: bool = False   # sütunlar akıllı tahminle tanındı (bkz. excel_ortak.akilli_tahmin_var_mi)
 
     def sorun(self, satir: int | None, kod, alan: str | None, deger, neden: str) -> None:
         if len(self.sorunlu) < SORUNLU_SINIRI:
@@ -101,7 +102,7 @@ class Ozet:
 
     def sozluk(self) -> dict:
         return {"okunan": self.okunan, "yeni": self.yeni, "degisen": self.degisen, "ayni": self.ayni, "silinecek": self.silinecek,
-                "atlanan": self.atlanan, "sorunlu": self.sorunlu, "uyarilar": self.uyarilar}
+                "atlanan": self.atlanan, "sorunlu": self.sorunlu, "uyarilar": self.uyarilar, "tahminli": self.tahminli}
 
 
 # ---------------------------------------------------------------- dosya ve sayfa

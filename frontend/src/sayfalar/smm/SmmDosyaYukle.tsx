@@ -331,6 +331,8 @@ export default function SmmDosyaYukle() {
     if (!s.t.taninan) return { etiket: "Tanınmadı", ton: "kirmizi", hazir: false };
     if (!s.t.yukleme) return { etiket: "Kendi ekranından yüklenir", ton: "gri", hazir: false };
     if (!yetkili(s)) return { etiket: "Yetkiniz yok", ton: "gri", hazir: false };
+    // Sütunları tahminle tanınan dosya, kullanıcı eşlemeyi onaylayana kadar yüklenmez (sunucu da 422 `tahmin_onayi` döner).
+    if (s.t.tahminli) return { etiket: "Onay gerekiyor", ton: "sari", hazir: false };
     if (cakisir(s)) return { etiket: "Aynı yere iki dosya", ton: "kirmizi", hazir: false };
     if (donemGerekir(s) && donemId === null) return { etiket: "Seçim gerekiyor", ton: "sari", hazir: false };
     if (donemGerekir(s) && donemKilitli) return { etiket: "Dönem kapalı", ton: "kirmizi", hazir: false };
@@ -340,6 +342,7 @@ export default function SmmDosyaYukle() {
     const o = gecerliOnizleme(s);
     if (!o) return { etiket: "Okunuyor…", ton: "gri", hazir: false, okunuyor: true };
     if (o.hata) return { etiket: "Okunamadı", ton: "kirmizi", hazir: false };
+    if (o.fiyat?.ozet.tahminli || o.veri?.tahminli || o.recete?.tahminli) return { etiket: "Onay gerekiyor", ton: "sari", hazir: false };
     // Sunucu tek hatalı satırda dosyanın tamamını reddeder (satış geçmişi, liste fiyatları, stokta kalan, satın alma): hazır sayılmaz.
     if (o.fiyat && o.fiyat.engelleyen > 0) return { etiket: `${o.fiyat.engelleyen} sorunlu satır`, ton: "kirmizi", hazir: false };
     if (o.fiyat && o.fiyat.yazilacak === 0) return { etiket: "Yazılacak değişiklik yok", ton: "gri", hazir: false };
@@ -664,6 +667,25 @@ export default function SmmDosyaYukle() {
                     </div>
                   )}
 
+                  {t.taninan && t.tahminli && sonuclar[s.id]?.durum !== "yuklendi" && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Sütunları onayla — ${s.dosya.name}`}
+                        disabled={calisiyor}
+                        onClick={() => setEslemeId(s.id)}
+                      >
+                        <Columns3 className="size-3.5" aria-hidden /> Sütunları onayla
+                      </Button>
+                      <span className="text-muted-foreground">
+                        Bazı sütunlar tahminle tanındı. Bir kez onaylayın; aynı başlıklı dosyalar bir daha sorulmaz
+                        {smmYazabilir ? "." : ` (${ESLEME_YETKI_METNI.toLocaleLowerCase("tr")}).`}
+                      </span>
+                    </div>
+                  )}
+
                   {t.taninan && !t.yukleme && (
                     <p className="text-sm">
                       Bu dosya buradan yüklenmez;{" "}
@@ -943,6 +965,7 @@ export default function SmmDosyaYukle() {
         <SutunEslemeDiyalogu
           key={eslemeSatiri.id}
           dosya={eslemeSatiri.dosya}
+          okuyucu={eslemeSatiri.t.okuyucu}
           kaydedebilir={smmYazabilir}
           onKaydedildi={() => eslemeKaydedildi(eslemeSatiri)}
           onKapat={() => setEslemeId(null)}

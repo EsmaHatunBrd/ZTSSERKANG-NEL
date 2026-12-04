@@ -56,7 +56,9 @@ SMM_KITABI_SAYFALARI = ("DBS", "HM-YM ALIŞ SATIŞ", "DSS", "TABLO")
 
 
 def _sonuc(dosya: str, tur: str, ad: str, ekran: str, *, kaynak: str | None = None, bicim: str | None = None, buradan: bool = False,
-           notlar: list[str] | None = None, secenekler: list[dict] | None = None) -> dict:
+           notlar: list[str] | None = None, secenekler: list[dict] | None = None, tahminli: bool = False, okuyucu: str | None = None) -> dict:
+    """`tahminli`: sütunlar akıllı tahminle tanındı (kullanıcı onaylamadan yüklenmez). `okuyucu`: düz tabloda okuyucu kimliği
+    (arayüz eşleme penceresini bununla açar)."""
     ekran_adi, alan = EKRANLAR[ekran]
     if kaynak:
         from .smm_veri_servisi import KAYNAKLAR
@@ -70,7 +72,8 @@ def _sonuc(dosya: str, tur: str, ad: str, ekran: str, *, kaynak: str | None = No
         gereken = ["donem"] if yukleme["tip"] == "smm_kaynak" else list(GEREKEN.get(tur, ()))
     return {"dosya": dosya, "taninan": True, "tur": tur, "ad": ad, "bicim": bicim, "alan": alan, "ekran": ekran, "ekran_adi": ekran_adi,
             "kaynak": kaynak, "yukleme": yukleme, "gereken": gereken,
-            "notlar": list(notlar or []), "secenekler": list(secenekler or []), "neden": None, "sayfalar": [], "basliklar": [], "eslenebilir": False}
+            "notlar": list(notlar or []), "secenekler": list(secenekler or []), "neden": None, "sayfalar": [], "basliklar": [], "eslenebilir": False,
+            "tahminli": tahminli, "okuyucu": okuyucu}
 
 
 def _taninmadi(dosya: str, neden: str, sayfalar: list[str] | None = None, basliklar: list[str] | None = None,
@@ -78,7 +81,7 @@ def _taninmadi(dosya: str, neden: str, sayfalar: list[str] | None = None, baslik
     """`eslenebilir`: dosyada okunabilir bir tablo var; kullanıcı sütunları elle eşleyebilir (arayüz "Sütunları eşle" düğmesini gösterir)."""
     return {"dosya": dosya, "taninan": False, "tur": None, "ad": None, "bicim": None, "alan": None, "ekran": None, "ekran_adi": None,
             "kaynak": None, "yukleme": None, "gereken": [], "notlar": [], "secenekler": [], "neden": neden,
-            "sayfalar": list(sayfalar or []), "basliklar": list(basliklar or []), "eslenebilir": eslenebilir}
+            "sayfalar": list(sayfalar or []), "basliklar": list(basliklar or []), "eslenebilir": eslenebilir, "tahminli": False, "okuyucu": None}
 
 
 def _sayfa_var(wb, adlar: tuple[str, ...]) -> int:
@@ -149,9 +152,10 @@ def _duz_tablo(dosya: str, wb) -> dict | None:
                     from .smm_veri_servisi import TANIMLAR
                     ad = f"SMM · {TANIMLAR[kaynak].ad}"
                 sayfa_uyuyor = baslik_anahtari(sayfa) in {baslik_anahtari(x) for x in sayfa_adlari}
-                uyan.append((tur, ad, ekran, kaynak, tahminler, sayfa_uyuyor))
+                uyan.append((tur, ad, ekran, kaynak, tahminler, sayfa_uyuyor, okuyucu))
                 break
         eo.tahminleri_al()
+        eo.akilli_tahmin_var_mi()
         if not uyan:
             continue
         adli = [u for u in uyan if u[5]]   # sayfa adı da tutan aday varsa o kesindir
@@ -163,10 +167,11 @@ def _duz_tablo(dosya: str, wb) -> dict | None:
             if len(adindan) == 1:
                 kesin = adindan[0]
         if kesin is not None:
-            tur, ad, ekran, kaynak, tahminler, _ = kesin
-            return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=tur in BURADAN, notlar=tahminler)
+            tur, ad, ekran, kaynak, tahminler, _, okuyucu = kesin
+            return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=tur in BURADAN, notlar=tahminler,
+                          tahminli=asama == "akilli", okuyucu=okuyucu)
         # başlıklar birden çok türe uyuyor: hedef kendiliğinden seçilmez, kullanıcı ilgili ekrandan yükler
-        tur, ad, ekran, kaynak, _, _ = uyan[0]
+        tur, ad, ekran, kaynak, _, _, _ = uyan[0]
         return _sonuc(dosya, tur, ad, ekran, kaynak=kaynak, bicim="tablo", buradan=False,
                       notlar=["Bu dosyanın başlıkları birden çok veri türüne uyuyor; doğru ekranı seçip oradan yükleyin."],
                       secenekler=[{"ad": u[1], "ekran": u[2], "ekran_adi": EKRANLAR[u[2]][0] + (f" › {u[1].split('· ')[-1]}" if u[3] else "")}
@@ -196,6 +201,7 @@ def tani(icerik: bytes, dosya_adi: str) -> dict:
         return _taninmadi(dosya, okunamadi)
     finally:
         eo.tahminleri_al()
+        eo.akilli_tahmin_var_mi()
         wb.close()
 
 

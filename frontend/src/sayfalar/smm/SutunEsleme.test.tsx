@@ -371,4 +371,37 @@ describe("Dosya Yükle — Sütunları eşle", () => {
     const l = await screen.findByRole("listitem", { name: "Satın alma fiyat listesi" });
     expect(within(l).getByRole("button", { name: "Eşlemeyi sil — Satın alma fiyat listesi" })).toBeEnabled();
   });
+
+  it("tahminle tanınan dosya 'Onay gerekiyor' olur ve yüklenmez; 'Sütunları onayla' pencereyi türü seçili açar, kaydedince hazır olur", async () => {
+    const k = kur();
+    const NOT = "'Stok No' sütunu adının benzerliğinden tanındı → Ürün Kodu. Önizlemeyi kontrol edin.";
+    const tahminli = { ...taninmis, dosya: "Kisa.xlsx", notlar: [NOT], tahminli: true, okuyucu: "satis_gecmisi" };
+    sunucu.use(
+      http.post(`${T}/toplu-yukleme/tani`, () => {
+        k.istekler.push("tani");
+        const ilk = k.istekler.filter((x) => x === "tani").length === 1;
+        return HttpResponse.json({
+          dosyalar: [ilk ? tahminli : { ...taninmis, dosya: "Kisa.xlsx", tahminli: false, okuyucu: "satis_gecmisi" }],
+        });
+      }),
+    );
+    ciz();
+    await userEvent.upload(await screen.findByLabelText("Excel dosyaları"), [new File(["x"], "Kisa.xlsx")]);
+    const a = await satir("Kisa.xlsx");
+    expect(await within(a).findByText("Onay gerekiyor")).toBeInTheDocument();
+    expect(a).toHaveTextContent("Bazı sütunlar tahminle tanındı");
+    expect(screen.getByRole("button", { name: "Hepsini yükle (0)" })).toBeDisabled();
+
+    await userEvent.click(within(a).getByRole("button", { name: "Sütunları onayla — Kisa.xlsx" }));
+    const d = await screen.findByRole("dialog", { name: "Sütunları eşle — Kisa.xlsx" });
+    await within(d).findByRole("list", { name: "Alanlar" }); // tür seçmeden öneri geldi
+    expect(await within(d).findByLabelText(/Bu dosya ne/)).toHaveValue("satis_gecmisi");
+    expect(k.istekler.filter((x) => x === "oner")).toHaveLength(1);
+
+    await userEvent.selectOptions(secici(d, "Fiyat"), "2");
+    await userEvent.click(within(d).getByRole("button", { name: "Kaydet ve tanı" }));
+    expect(await screen.findByRole("button", { name: "Hepsini yükle (1)" })).toBeEnabled();
+    expect(within(await satir("Kisa.xlsx")).queryByText("Onay gerekiyor")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sütunları onayla — Kisa.xlsx" })).not.toBeInTheDocument();
+  });
 });

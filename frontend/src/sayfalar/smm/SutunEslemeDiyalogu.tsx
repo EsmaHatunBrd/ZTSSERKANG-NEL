@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { hataMetni, hataMetniVarsa } from "@/api/istemci";
 import {
   useEslemeKaydet,
@@ -68,6 +68,8 @@ function ilkSecim(oneri: EslemeOnerisi): Record<string, number | null> {
 
 interface Props {
   dosya: File;
+  /** Dosya tahminle tanındıysa okuyucu kimliği: "Bu dosya ne?" seçimi bununla başlar (kullanıcı değiştirebilir). */
+  okuyucu?: string | null;
   /** Oturumdaki rol eşleme kaydedebilir mi. */
   kaydedebilir: boolean;
   /** Eşleme kaydedildikten sonra çağrılır: sayfa dosyayı yeniden tanır. Hata fırlatırsa pencere açık kalır ve mesajı gösterir. */
@@ -80,13 +82,13 @@ interface Props {
  * Kaydedilen eşleme (yalnız başlık adları) aynı başlıklarla gelen dosyada sormadan uygulanır.
  * KVKK: örnek hücre değerleri yalnız bu pencerede gösterilir; hiçbir yere yazılmaz.
  */
-export function SutunEslemeDiyalogu({ dosya, kaydedebilir, onKaydedildi, onKapat }: Props) {
+export function SutunEslemeDiyalogu({ dosya, okuyucu: baslangicOkuyucu, kaydedebilir, onKaydedildi, onKapat }: Props) {
   const kimlik = useId();
   const okuyucular = useOkuyucular();
   const oner = useEslemeOner();
   const kaydet = useEslemeKaydet();
 
-  const [okuyucu, setOkuyucu] = useState("");
+  const [okuyucu, setOkuyucu] = useState(baslangicOkuyucu ?? "");
   const [secim, setSecim] = useState<Record<string, number | null>>({});
   const [satirGirdisi, setSatirGirdisi] = useState("");
   const [taniyor, setTaniyor] = useState(false);
@@ -109,6 +111,12 @@ export function SutunEslemeDiyalogu({ dosya, kaydedebilir, onKaydedildi, onKapat
       },
     );
   }
+
+  // Tahminle tanınan dosyada tür bellidir: pencere açılır açılmaz öneri istenir (yalnız ilk açılışta).
+  useEffect(() => {
+    if (baslangicOkuyucu) onerCagir(baslangicOkuyucu);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function okuyucuSec(yeni: string) {
     setOkuyucu(yeni);

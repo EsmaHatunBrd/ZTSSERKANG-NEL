@@ -15,7 +15,7 @@ from . import smm_excel_okuyucu as eo
 from . import urun_agaci_finallist as fl
 from . import yukleme_yedegi as yy
 from .donusum import decimal_str
-from .excel_ortak import satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
+from .excel_ortak import akilli_tahmin_var_mi, satir_kaybi_denetle, sayi_cevir, sorunlu_onayi_denetle
 from .hatalar import BulunamadiHatasi, CatismaHatasi, DogrulamaHatasi
 from .smm_servisi import MAKS_BAYT, SIFIR, _d, _metin, _tr, donem_getir
 
@@ -97,7 +97,7 @@ def dosya_oku(icerik: bytes) -> tuple[list[dict], eo.Ozet]:
 def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
     """Döküm satırları ve özet (okunan, atlanan, sorunlu). Sayıya çevrilemeyen / boş miktar ya da fire: satır sorunlu, yazılmaz."""
     o = eo.oku(wb, TANIM, [])
-    ozet = eo.Ozet(uyarilar=list(o.uyarilar))
+    ozet = eo.Ozet(uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi())
     out = []
     for satir_no, r in o.satirlar:
         kod, mal = eo.kod_metni(o.hucre(r, "kod")), eo.kod_metni(o.hucre(r, "mal"))

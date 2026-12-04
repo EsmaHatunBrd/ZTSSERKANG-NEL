@@ -37,17 +37,22 @@ def kimlik_denetle(request: Request, s: OturumDep) -> m.Kullanici | None:
 GirisKullanicisiDep = Annotated[m.Kullanici | None, Depends(kimlik_denetle)]
 
 
-async def kayitli_eslemeleri_bagla(s: OturumDep):
+async def kayitli_eslemeleri_bagla(request: Request, s: OturumDep):
     """Kullanıcının kaydettiği sütun eşlemelerini bu isteğin bağlamına koyar (excel_ortak oturum bilmez; oradan okur).
     Tembeldir: sorgu yalnız bir dosyanın başlıkları adla tam eşleşmediğinde ve istek başına bir kez çalışır.
     `async` olması bilerek: bağlam değişkeni isteğin görevinde kurulur ve iş parçacığında çalışan uç fonksiyonuna kopyalanır
     (eşzamanlı bir bağımlılıkta kurulan değer uca ulaşmaz). Uç bitince kutu boşaltılır (kapanmış oturuma başvuru kalmaz)."""
-    from ..servisler import dosya_eslemesi
+    from ..servisler import dosya_eslemesi, excel_ortak
     kutu = dosya_eslemesi.baglam_kur(s)
+    # Yazan istekte (önizleme / tanıma gibi veri yazmayan POST'lar hariç) akıllı tahmin kapalıdır: bkz. excel_ortak.tahmin_yasagi_ayarla
+    excel_ortak.tahmin_yasagi_ayarla(request.method in ("POST", "PUT", "PATCH", "DELETE")
+                                     and not ks.salt_okunur_post_mu(request.method, request.url.path))
+    excel_ortak.akilli_tahmin_var_mi()
     try:
         yield
     finally:
         kutu[0] = None
+        excel_ortak.tahmin_yasagi_ayarla(False)
 
 
 def kullanici_ver(request: Request, x_kullanici: str | None = Header(default=None)) -> str:

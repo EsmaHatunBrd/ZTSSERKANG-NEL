@@ -45,6 +45,8 @@ class TanimaSonucu(BaseModel):
     sayfalar: list[str] = []          # tanınmadıysa görülen sayfalar
     basliklar: list[str] = []         # tanınmadıysa görülen başlık satırı
     eslenebilir: bool = False         # tanınmadı ama okunabilir bir tablo var: kullanıcı sütunları elle eşleyebilir
+    tahminli: bool = False            # sütunlar akıllı tahminle tanındı: kullanıcı 'Sütunları onayla' demeden yüklenmez
+    okuyucu: str | None = None        # düz tabloda okuyucu kimliği (eşleme penceresi bununla açılır)
 
 
 class TanimaYaniti(BaseModel):

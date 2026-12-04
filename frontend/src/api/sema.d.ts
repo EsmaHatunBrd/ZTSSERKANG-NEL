@@ -2515,7 +2515,8 @@ export interface paths {
         /**
          * Recete Yukle
          * @description Tüm kalıcı reçeteleri dosyadakilerle değiştirir; ürün başına alternatif seçimleri korunur. Okunabilen satır yoksa 422 `bos_dosya`;
-         *     dosyadaki ürün mevcut ürünlerin yarısından azsa 409 `satir_kaybi_onayi` (`onay=true` ile yazılır).
+         *     dosyadaki ürün mevcut ürünlerin yarısından azsa 409 `satir_kaybi_onayi` (`onay=true` ile yazılır). Okunamayan satır varsa 409
+         *     `sorunlu_satir_onayi` (`alanlar.sorunlu`: satır sayısı); `sorunlu_onay=true` ile o satırlar olmadan yazılır.
          */
         post: operations["recete_yukle_api_v1_smm_receteler_yukle_post"];
         delete?: never;
@@ -2844,7 +2845,8 @@ export interface paths {
          *     Canias Alımlar raporunda `masraf_dahil` (true / false) verilmezse masraf DAHİL sayılır (varsayılan, doğrulanmalı). Satış kaynağına Canias Satış Raporu dışında dosya 422 `bicim_taninmadi`.
          *
          *     Okunabilen satır yoksa 422 `bos_dosya` (veri değişmez). Dosyadaki kayıt mevcut verinin yarısından azsa 409 `satir_kaybi_onayi`
-         *     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`.
+         *     (`alanlar`: mevcut, yeni, silinecek); `onay=true` ile yazılır. Okunamayan satır varsa 409 `sorunlu_satir_onayi`; `sorunlu_onay=true`
+         *     ile o satırlar olmadan yazılır (onay günlüğe düşer). Başka kaynağın / şablonun dosyası 422 `yanlis_kaynak` / `yanlis_sablon`.
          */
         post: operations["veri_yukle_api_v1_smm_donemler__donem_id__veri__kaynak__post"];
         delete?: never;
@@ -3849,7 +3851,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3869,7 +3872,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3899,7 +3903,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3931,7 +3936,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3955,7 +3961,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -5385,7 +5392,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -7833,6 +7841,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
         };
         /** SmmAsamaGiris */
         SmmAsamaGiris: {
@@ -8245,6 +8258,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
             /** Yil */
             yil: number;
             /** Ay */
@@ -8707,6 +8725,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -8788,6 +8811,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -8856,6 +8884,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -10025,7 +10058,8 @@ export interface components {
              *       "silinecek": 0,
              *       "atlanan": 0,
              *       "sorunlu": [],
-             *       "uyarilar": []
+             *       "uyarilar": [],
+             *       "tahminli": false
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -10135,6 +10169,13 @@ export interface components {
              * @default false
              */
             eslenebilir: boolean;
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
+            /** Okuyucu */
+            okuyucu?: string | null;
         };
         /** TanimaYaniti */
         TanimaYaniti: {
@@ -10910,6 +10951,11 @@ export interface components {
              * @default []
              */
             uyarilar: string[];
+            /**
+             * Tahminli
+             * @default false
+             */
+            tahminli: boolean;
         };
         /** YuklemeTarifi */
         YuklemeTarifi: {

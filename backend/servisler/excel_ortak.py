@@ -95,6 +95,10 @@ def baslik_satirini_bul(satirlar, alanlar: list[Alan], ilk_n: int = 30, ne: str 
                 return e
             e, adaylar = akilli_eslestir(satirlar, alanlar, ilk_n)
             if e is not None:
+                if _TAHMIN_YASAK.get():
+                    raise DogrulamaHatasi("Bu dosyanın bazı sütunları tahminle tanındı: " + " ".join(e.tahminler) + " Yüklemeden önce "
+                                          "Dosya Yükle ekranında 'Sütunları onayla' ile eşlemeyi onaylayın.", hata.alanlar, kod="tahmin_onayi")
+                _AKILLI_KULLANILDI.set(True)
                 _TAHMINLER.set(_TAHMINLER.get() + e.tahminler)
                 return e
             if adaylar:
@@ -231,6 +235,24 @@ _TUR_IPUCU = (   # (tür, alan adında / görünen adında aranan parçalar) —
 )
 _KOD_ADLARI = ("malzeme", "hesap")   # adı yalnız bu olan alan da koddur ('Malzeme' = malzeme kodu)
 _TAHMINLER: contextvars.ContextVar = contextvars.ContextVar("excel_tahminler", default=[])
+
+
+_TAHMIN_YASAK: contextvars.ContextVar = contextvars.ContextVar("excel_tahmin_yasak", default=False)
+_AKILLI_KULLANILDI: contextvars.ContextVar = contextvars.ContextVar("excel_akilli_kullanildi", default=False)
+
+
+def tahmin_yasagi_ayarla(yasak: bool) -> None:
+    """Yazan isteklerde True: akıllı tahminle (ad benzerliği / içerik) tanınan sütun kullanılmaz; kullanıcı önce sütunları onaylar
+    (onay kayıtlı eşleme olur). Önizleme ve tanıma isteklerinde False: tahmin yapılır ve `tahminli` diye işaretlenir.
+    Bkz. docs/12-03-2026-risksiz-yukleme-tasarim.md, kural 1."""
+    _TAHMIN_YASAK.set(bool(yasak))
+
+
+def akilli_tahmin_var_mi() -> bool:
+    """Bu istekte akıllı tahmin kullanıldı mı; okununca sıfırlanır (önizleme özetindeki `tahminli`)."""
+    v = _AKILLI_KULLANILDI.get()
+    _AKILLI_KULLANILDI.set(False)
+    return v
 
 
 def tahminleri_al() -> list[str]:

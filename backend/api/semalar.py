@@ -441,6 +441,7 @@ class YuklemeOzeti(BaseModel):
     atlanan: int = 0
     sorunlu: list[SorunluSatir] = []
     uyarilar: list[str] = []
+    tahminli: bool = False   # sütunlar akıllı tahminle tanındı: kullanıcı onaylamadan (eşleme kaydı) yazan istek 422 `tahmin_onayi` döner
 
 
 class SonYukleme(BaseModel):
@@ -1983,6 +1984,7 @@ class SmmAnaReceteOnizleme(BaseModel):
     atlanan: int = 0
     sorunlu: list["SorunluSatir"] = []
     uyarilar: list[str] = []
+    tahminli: bool = False
 
 
 class SmmKorunanRecete(BaseModel):
