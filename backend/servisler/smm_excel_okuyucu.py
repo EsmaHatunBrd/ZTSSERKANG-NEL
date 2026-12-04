@@ -98,6 +98,7 @@ class Ozet:
     # (kod, alan) → okunamayan satır sayısı. `sorunlu` listesi SORUNLU_SINIRI'nda kesilir; bu sayaç kesilmez (eksik reçete denetimi
     # listeye değil buna bakar: sınırdan sonra gelen okunamayan satır da sayılır).
     sorun_sayaci: dict = field(default_factory=dict)
+    mutabakat: object | None = None   # mutabakat.Mutabakat: dosyadaki toplam = yazılacak + atlananlar (kural 4); yoksa None
 
     def sorun(self, satir: int | None, kod, alan: str | None, deger, neden: str) -> None:
         anahtar = (None if kod is None else str(kod), alan)
@@ -108,7 +109,8 @@ class Ozet:
 
     def sozluk(self) -> dict:
         return {"okunan": self.okunan, "yeni": self.yeni, "degisen": self.degisen, "ayni": self.ayni, "silinecek": self.silinecek,
-                "atlanan": self.atlanan, "sorunlu": self.sorunlu, "uyarilar": self.uyarilar, "tahminli": self.tahminli}
+                "atlanan": self.atlanan, "sorunlu": self.sorunlu, "uyarilar": self.uyarilar, "tahminli": self.tahminli,
+                "mutabakat": None if self.mutabakat is None else self.mutabakat.sozluk()}
 
 
 # ---------------------------------------------------------------- dosya ve sayfa

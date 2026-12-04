@@ -428,12 +428,13 @@ export function useSmmVeriYukle(donemId: number | null) {
 /** Aylık kaynak önizlemesi (yazmaz): yeni / değişen / aynı / sıfırlanacak, sorunlu satırlar, uyarılar. */
 export function useSmmVeriOnizle(donemId: number | null) {
   return useMutation({
-    mutationFn: ({ kaynak, dosya }: { kaynak: string; dosya: File }) =>
+    // masrafDahil: Canias Alımlar raporunda kullanıcının seçimi; verilmezse sunucu varsayılanı (dahil). Önizleme rakamları seçime göredir.
+    mutationFn: ({ kaynak, dosya, masrafDahil }: { kaynak: string; dosya: File; masrafDahil?: boolean | null }) =>
       cagir(
         api.POST("/api/v1/smm/donemler/{donem_id}/veri/{kaynak}/onizle", {
           params: { path: { donem_id: donemId as number, kaynak } },
           body: {} as never,
-          bodySerializer: () => formVerisi({ dosya }),
+          bodySerializer: () => formVerisi({ dosya, ...(masrafDahil == null ? {} : { masraf_dahil: masrafDahil ? "true" : "false" }) }),
         }),
       ),
   });

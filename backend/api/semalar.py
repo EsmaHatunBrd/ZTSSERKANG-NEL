@@ -431,8 +431,34 @@ class SorunluSatirlarGirdi(BaseModel):
     satirlar: list[SorunluSatir] = Field(max_length=50000)
 
 
+class MutabakatToplami(BaseModel):
+    """satir: satır sayısı; toplam: TL ya da miktar (Decimal metni); birim 'satir' ise null. kalem: yazılacak kayıt sayısı (varsa)."""
+    satir: int
+    toplam: str | None = None
+    kalem: int | None = None
+
+
+class MutabakatAtlanan(BaseModel):
+    neden: str    # sabit kod: donem_disi, hizmet_kodu, okunamadi, kodu_bos ... (servisler/mutabakat.NEDENLER)
+    etiket: str
+    satir: int
+    toplam: str | None = None
+
+
+class Mutabakat(BaseModel):
+    """Risksiz yükleme kural 4: dosyada = yazılacak + atlananlar. `tutuyor` false ise açıklanamayan fark vardır; yazan istek 422
+    `mutabakat_farki` döner (onayla geçilemez)."""
+    birim: Literal["TL", "miktar", "satir"]
+    dosyada: MutabakatToplami
+    yazilacak: MutabakatToplami
+    atlanan: list[MutabakatAtlanan] = []
+    fark: MutabakatToplami
+    tutuyor: bool
+
+
 class YuklemeOzeti(BaseModel):
     """Her önizlemenin standart özeti (mevcut alanlara ek). silinecek: yüklenirse kaybolacak mevcut kayıt sayısı."""
+    mutabakat: Mutabakat | None = None   # bu okuyucuda mutabakat henüz yoksa null
     okunan: int = 0
     yeni: int = 0
     degisen: int = 0

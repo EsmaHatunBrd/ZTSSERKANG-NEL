@@ -308,6 +308,49 @@ describe("SMM Dosya Yükle", () => {
     expect(k.istekler.filter((x) => x.startsWith("veri-yukle"))).toHaveLength(1);
   });
 
+  it("mutabakat: dosyadaki toplam, yazılacak ve atlananlar satırda görünür; fark varsa 'Fark var' olur ve yüklenemez", async () => {
+    // Risksiz yükleme, kural 4
+    const mutabakat = (tutuyor: boolean) => ({
+      birim: "TL",
+      dosyada: { satir: 5, toplam: "963.25" },
+      yazilacak: { satir: 3, kalem: 2, toplam: tutuyor ? "803.25" : "703.25" },
+      atlanan: [
+        { neden: "donem_disi", etiket: "dönem dışı", satir: 1, toplam: "60" },
+        { neden: "hizmet_kodu", etiket: "hizmet kodu", satir: 1, toplam: "100" },
+      ],
+      fark: { satir: 0, toplam: tutuyor ? "0" : "100" },
+      tutuyor,
+    });
+    kur([alim]);
+    sunucu.use(
+      http.post(`${T}/smm/donemler/:id/veri/:kaynak/onizle`, () =>
+        HttpResponse.json({ ...alimOnizleme, sorunlu: [], mutabakat: mutabakat(true) }),
+      ),
+    );
+    kurSayfa(<SmmDosyaYukle />);
+    await birak("Alimlar.xlsx");
+    const a = await satir("Alimlar.xlsx");
+    const m = await within(a).findByRole("group", { name: "Mutabakat" });
+    expect(m).toHaveTextContent("Dosyada 5 satır · 963,25 TL");
+    expect(m).toHaveTextContent("yazılacak 2 kalem (3 satır) · 803,25 TL");
+    expect(m).toHaveTextContent("Atlanan: 1 satır dönem dışı (60,00 TL) · 1 satır hizmet kodu (100,00 TL)");
+    expect(within(m).queryByRole("alert")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Hepsini yükle (1)" })).toBeEnabled();
+
+    // aynı dosya, bu kez açıklanamayan farkla
+    await userEvent.click(screen.getByRole("button", { name: "Listeyi temizle" }));
+    sunucu.use(
+      http.post(`${T}/smm/donemler/:id/veri/:kaynak/onizle`, () =>
+        HttpResponse.json({ ...alimOnizleme, sorunlu: [], mutabakat: mutabakat(false) }),
+      ),
+    );
+    await birak("Alimlar.xlsx");
+    const b = await satir("Alimlar.xlsx");
+    expect(await within(b).findByText("Fark var")).toBeInTheDocument();
+    expect(within(b).getByRole("alert")).toHaveTextContent("Açıklanamayan fark: 0 satır · 100,00 TL");
+    expect(screen.getByRole("button", { name: "Hepsini yükle (0)" })).toBeDisabled();
+  });
+
   it("satır kaybı (409): dosya adıyla onay sorar, onaylanınca yeniden gönderir; masraf 'Hayır' seçimi gönderilir", async () => {
     const k = kur([agac, alim], { recete: "satir_kaybi" });
     kurSayfa(<SmmDosyaYukle />);

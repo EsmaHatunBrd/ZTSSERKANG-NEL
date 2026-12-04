@@ -49,7 +49,9 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
   const son = k.son;
   const mizanTur = k.kaynak === "gider_mizan" ? "gider" : k.kaynak === "stok_mizan" ? "stok" : null;
   const elle = k.elle ?? 0;
-  const on = onizle.data;
+  // Masraf seçimi değişince önizleme yeniden istenir; yanıt gelene kadar eskisi ekranda kalır (kutu kaybolup geri gelmesin).
+  const [oncekiOnizleme, setOncekiOnizleme] = useState<typeof onizle.data>(undefined);
+  const on = onizle.data ?? (onizle.isPending ? oncekiOnizleme : undefined);
   const gonder = (onay = false, sorunlu = false) =>
     dosya &&
     yukle.mutate(
@@ -120,7 +122,10 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
             aria-label={`Önizle — ${k.ad}`}
             disabled={yazmaKilitli || !dosya || onizle.isPending}
             title={kilitNedeni}
-            onClick={() => dosya && onizle.mutate({ kaynak: k.kaynak, dosya })}
+            onClick={() => {
+              setOncekiOnizleme(undefined);
+              if (dosya) onizle.mutate({ kaynak: k.kaynak, dosya });
+            }}
           >
             <Upload className="size-3.5" /> {onizle.isPending ? "Okunuyor…" : k.yuklendi ? "Yeniden yükle: önizle" : "Önizle"}
           </Button>
@@ -158,7 +163,12 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
                 secim={masraf}
                 dahilSecilebilir={on.masraf_dahil_secilebilir}
                 tutar={on.masraf_tutari ?? null}
-                onSec={setMasraf}
+                onSec={(x) => {
+                  // önizleme (sayılar ve mutabakat) seçime göre yenilenir: ekranda görünen, yazılacak olandır
+                  setMasraf(x);
+                  setOncekiOnizleme(on);
+                  if (dosya) onizle.mutate({ kaynak: k.kaynak, dosya, masrafDahil: x });
+                }}
               />
             )}
           </SmmOnizlemeKutusu>

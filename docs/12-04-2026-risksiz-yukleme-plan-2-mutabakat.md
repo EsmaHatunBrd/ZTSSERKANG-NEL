@@ -1,0 +1,93 @@
+# Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
+
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a uygulandı, 2b-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+
+## Amaç
+
+Her önizlemede ve yükleme sonucunda dosyadaki toplam ile yazılan toplam yan yana görünsün; aradaki fark neden neden açıklansın.
+Açıklanamayan fark varsa dosya yüklenmesin.
+
+> Dosyada 881 satır · 4.512.300,00 TL → yazılacak 32 kalem · 2.373.767,00 TL
+> Atlanan: 720 satır dönem dışı (1.985.400,00 TL) · 117 satır hizmet kodu (153.133,00 TL) · 0 satır okunamadı
+
+## Bugünkü durum (04.12.2026 envanteri)
+
+- Hiçbir okuyucu dosyanın toplamını tutmuyor. Yalnız SMM alım okuyucusu tutar topluyor, o da yalnız yazılacak kalemler için.
+- Okuyucuların yarısı bazı satırları sayaca hiç girmeden eliyor: dönem dışı satış satırı, toplam satırı, yinelenen hesap / blok,
+  kartı olmayan kod, son tarih dışındaki alım satırı.
+- `atlanan` sayacı yer yer satır, yer yer kod sayıyor; aynı kutuda karışıyor.
+- Önizleme özeti üç yerde kuruluyor ama alanları aynı: `yukleme_guvenligi.ozet()`, `smm_excel_okuyucu.Ozet`, şema `YuklemeOzeti`
+  (SMM reçete önizlemesi alanları kopyalıyor, ayrıca güncellenmeli).
+
+## Tasarım kararları
+
+1. **Tek yardımcı: `backend/servisler/mutabakat.py`.** `Mutabakat(birim)` nesnesi üç şey toplar: `yaz(deger)`, `atla(neden, deger)`,
+   ve okuyucudan bağımsız `ham_toplam(satirlar, sutun)`. Değerler Decimal'dir; float kullanılmaz.
+2. **Dosya toplamı okuyucudan bağımsız hesaplanır.** Başlık satırının altındaki bütün satırlarda ilgili sütunun sayı hücreleri ayrı
+   bir geçişle toplanır. Denetim şudur: `ham toplam = yazılacak + bütün atlananlar`. Okuyucu bir satırı sessizce elerse toplam
+   tutmaz ve hata görünür olur. Kuralın asıl güvencesi budur.
+3. **Her satır tam bir kutuya düşer:** yazılacak ya da bir atlama nedeni. Sabit neden kodları:
+   `donem_disi`, `hizmet_kodu`, `okunamadi`, `kodu_bos`, `miktari_bos`, `karti_yok`, `sifir_fiyat`, `sifir_miktar`,
+   `yinelenen`, `toplam_satiri`, `kapsam_disi` (uygun olmayan hesap / tür), `secilmedi` (son alış dışındaki satırlar).
+   Boş satır ve araya giren başlık satırı sayılmaz. Toplam satırı ayrı kutudur; "dosyada" rakamına katılmaz ama denetime girer.
+4. **Birim okuyucuya göre:** tutar sütunu olanlarda TL (alım, iade, mizanlar), olmayanlarda miktar (satış, sayım, üretim, şahit,
+   reçete, üretim adetleri, stokta kalan) ya da yalnız satır sayısı (satın alma / fiyat listesi, liste fiyatları).
+5. **Tutarı okunamayan satır** dosya toplamına giremez; "tutarı okunamayan N satır" diye ayrı gösterilir ve zaten kural 2'nin
+   onayına tabidir.
+6. **Özet şeması:** `YuklemeOzeti.mutabakat` = `{birim, dosyada: {satir, toplam}, yazilacak: {kalem, toplam},
+   atlanan: [{neden, etiket, satir, toplam}], fark: {satir, toplam}, tutuyor}`. Mutabakatı henüz olmayan okuyucuda alan `null` kalır.
+7. **Fark varsa yüklenmez.** Arayüzde durum "Fark var" (kırmızı) olur, "Hepsini yükle"ye girmez. Sunucu yazan isteği 422
+   `mutabakat_farki` ile reddeder; kural yalnız arayüze dayanmaz. Bu durumda onaylayıp geçme yolu yoktur: fark okuyucudaki bir
+   hatayı gösterir, düzeltilmesi gerekir.
+8. **Okunmayan sütunlar** özetin altında bilgi notu olarak yazılır ("Okunmayan sütunlar: Ambar Çıkan X, …"); onay istemez.
+9. **Hesap mantığına dokunulmaz.** Yazılan veri değişmez, yalnız sayılır. Mevcut Excel parite testleri değişmeden geçmelidir.
+
+## Adımlar
+
+Her adım kendi testleriyle biter ve ayrı commit'lenir.
+
+| Adım | İçerik | Büyüklük |
+|---|---|---|
+| 2a | Altyapı (`mutabakat.py`, şema, `YuklemeOzetiKutusu`'nda mutabakat satırı, "Fark var" durumu, sunucu 422) + SMM alım (Canias ve şablon) | Orta |
+| 2b | SMM satış ve sayım (kod bazında elenen satırların satıra / miktara bağlanması dahil) | Orta |
+| 2c | SMM iade, üretim, şahit numune, gider mizanı, stok mizanı, reçete dökümü (TBLRESULT ve FINALLIST) | Orta |
+| 2d | Fiyat Çalışması: satın alma, fiyat listesi (Canias Alımlar Detay dahil), üretim adetleri, stokta kalan, satış geçmişi, liste fiyatları | Büyük |
+| 2e | Okunmayan sütunlar notu; yükleme sonucunda mutabakat; günlüğe mutabakat rakamları | Küçük |
+| 2f | Doğrulama: tam backend ve frontend testleri, tarayıcıda kullanıcı turu (8051), kontrolcu denetimi | — |
+
+**2a notları (04.12.2026):**
+
+- Şablon / SMM Excel düzenindeki kalem dosyaları (alım, iade, üretim, sayım, şahit) aynı okuyucuyu paylaştığı için mutabakatı 2a'da
+  birlikte aldı; 2b-2c'de bunlar için yalnız Canias biçimleri, mizanlar ve reçete dökümü kalır.
+- Yükleme sonucunda da mutabakat döner ("yazıldı" diye gösterilir).
+- Kullanıcı turunda bulunan tutarsızlık giderildi: Canias Alımlar raporunda masraf seçimi ("Evet / Hayır") değişince önizleme
+  yenilenmiyordu; ekranda görünen toplam yazılandan farklı olabiliyordu. Artık Dosya Yükle ve Veri Girişi önizlemesi seçime göre
+  yeniden istenir.
+
+**Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
+SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).
+
+## Test
+
+- `mutabakat.py` için birim testleri: toplama, neden kutuları, fark hesabı, Decimal.
+- Her okuyucu için elle hesaplanmış küçük dosya: beklenen "dosyada / yazılacak / atlanan" rakamları ve `tutuyor = true`.
+- Her okuyucu için bir "sessiz eleme" testi: okuyucunun saymadığı bir satır eklendiğinde `tutuyor = false` ve yazan istek 422.
+- Arayüz: mutabakat satırı, "Fark var" durumu, "Hepsini yükle" sayacı.
+- Tarayıcı turu: uydurma dosyalarla 8051'de; ekrandaki rakamlar dosyadan elle doğrulanır.
+
+## Muhasebeye açık sorular (doğrulanmalı — Serkan Bey)
+
+Plan bu varsayımlarla ilerler; yanıt farklı gelirse yalnız ilgili okuyucu değişir.
+
+1. Dönem dışı ve hizmet kodu (`H.`) satırlarının onay istenmeden atlanması doğru mu? Mutabakat bunları rakamla gösterecek.
+2. Alımlarda dosya toplamı `Toplam Net(TL)` + masraflar sütunlarından alınıyor. Canias'ta bakılan toplamla aynı mı?
+3. TBLRESULT'ta kodu boş, miktarı dolu satır ne yapılmalı? Bugün sorunlu satır sayılıyor.
+4. Alımlar Detay'dan fiyat listesi üretilirken yalnız son alış seçiliyor; önceki alışlar "seçilmedi" diye gösterilecek. Uygun mu?
+
+## Riskler
+
+- **Yanlış alarm.** Bağımsız ham toplam, okuyucunun bilerek saymadığı bir satır türünü (ara toplam, dipnot) yakalarsa dosya
+  "Fark var" olur. Önlem: 2a-2d boyunca gerçek düzenli uydurma dosyalarla ve deneme sunucusunda denenir; görülen her tür bir neden
+  koduna bağlanır.
+- **Kod bazında toplama.** Satış, sayım ve Canias stok okuyucuları kod bazında eliyor; satıra bağlamak okuyucu içinde kod başına
+  satır / miktar tutmayı gerektirir. Yazılan veri değişmez.

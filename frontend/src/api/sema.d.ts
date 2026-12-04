@@ -6690,6 +6690,51 @@ export interface components {
             /** Toplam */
             toplam: number;
         };
+        /**
+         * Mutabakat
+         * @description Risksiz yükleme kural 4: dosyada = yazılacak + atlananlar. `tutuyor` false ise açıklanamayan fark vardır; yazan istek 422
+         *     `mutabakat_farki` döner (onayla geçilemez).
+         */
+        Mutabakat: {
+            /**
+             * Birim
+             * @enum {string}
+             */
+            birim: "TL" | "miktar" | "satir";
+            dosyada: components["schemas"]["MutabakatToplami"];
+            yazilacak: components["schemas"]["MutabakatToplami"];
+            /**
+             * Atlanan
+             * @default []
+             */
+            atlanan: components["schemas"]["MutabakatAtlanan"][];
+            fark: components["schemas"]["MutabakatToplami"];
+            /** Tutuyor */
+            tutuyor: boolean;
+        };
+        /** MutabakatAtlanan */
+        MutabakatAtlanan: {
+            /** Neden */
+            neden: string;
+            /** Etiket */
+            etiket: string;
+            /** Satir */
+            satir: number;
+            /** Toplam */
+            toplam?: string | null;
+        };
+        /**
+         * MutabakatToplami
+         * @description satir: satır sayısı; toplam: TL ya da miktar (Decimal metni); birim 'satir' ise null. kalem: yazılacak kayıt sayısı (varsa).
+         */
+        MutabakatToplami: {
+            /** Satir */
+            satir: number;
+            /** Toplam */
+            toplam?: string | null;
+            /** Kalem */
+            kalem?: number | null;
+        };
         /** OkuyucuAlani */
         OkuyucuAlani: {
             /** Ad */
@@ -8232,6 +8277,7 @@ export interface components {
          * @description SMM dönem Excel'i önizlemesi (yazmaz). `mevcut_donem_id` doluysa dönem zaten var: yükleme 'üzerine yaz' onayı ister.
          */
         SmmDonemExcelOnizleme: {
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
             /**
              * Okunan
              * @default 0
@@ -8699,6 +8745,7 @@ export interface components {
             masraf_tutari?: string | null;
             /** Masraf Dahil */
             masraf_dahil?: boolean | null;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
             /**
              * Okunan
              * @default 0
@@ -8785,6 +8832,7 @@ export interface components {
          * @description Aylık kaynak yüklemesinin özeti; `sorunlu` satırlar yazılmadı.
          */
         SmmKaynakYuklemeSonucu: {
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
             /**
              * Okunan
              * @default 0
@@ -8858,6 +8906,7 @@ export interface components {
             masraf_tutari?: string | null;
             /** Masraf Dahil */
             masraf_dahil?: boolean | null;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
             /**
              * Okunan
              * @default 0
@@ -10925,6 +10974,7 @@ export interface components {
          * @description Her önizlemenin standart özeti (mevcut alanlara ek). silinecek: yüklenirse kaybolacak mevcut kayıt sayısı.
          */
         YuklemeOzeti: {
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
             /**
              * Okunan
              * @default 0

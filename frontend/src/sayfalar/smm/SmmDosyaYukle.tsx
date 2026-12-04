@@ -13,6 +13,7 @@ import { OnayDiyalogu } from "@/bilesenler/OnayDiyalogu";
 import { SatirKaybiOnayi, satirKaybi, type SatirKaybi } from "@/bilesenler/SatirKaybiOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { useSenaryo } from "@/bilesenler/SenaryoSecici";
+import { MutabakatSatiri } from "@/bilesenler/MutabakatSatiri";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { Button } from "@/bilesenler/ui/button";
 import { cn } from "@/lib/utils";
@@ -109,6 +110,8 @@ interface OnizlemeBaglami {
   calismaKilitli: boolean;
   neden: string;
   tarih: string;
+  /** Canias Alımlar raporunda masraf seçimi (kullanıcı seçmediyse null: sunucu varsayılanı). Değişince önizleme yenilenir. */
+  masraf: boolean | null;
 }
 
 /** Önizlemenin alındığı hedef; gerekenler (dönem, çalışma, neden, tarih) hazır değilse null: önizleme henüz çağrılmaz. */
@@ -123,7 +126,7 @@ function onizlemeAnahtari(t: TanimaSonucu, b: OnizlemeBaglami): string | null {
     return `fiyat:${calisma ? b.senaryoId : ""}:${tarihli ? b.tarih : ""}`;
   }
   if (t.yukleme.tip === "smm_recete") return "recete";
-  return b.donemId === null ? null : `donem:${b.donemId}`;
+  return b.donemId === null ? null : `donem:${b.donemId}:${b.masraf === null ? "" : b.masraf ? "dahil" : "haric"}`;
 }
 
 function receteOzeti(o: SmmAnaReceteOnizleme): YuklemeOzetiT {
@@ -213,10 +216,12 @@ export default function SmmDosyaYukle() {
         satirlar.map((s) => {
           const neden = (nedenler[s.id] ?? ortakNeden).trim();
           const tarih = tarihler[s.id] ?? bugun;
-          return [s.id, { neden, tarih, anahtar: onizlemeAnahtari(s.t, { donemId, senaryoId, calismaKilitli, neden, tarih }) }] as const;
+          const masraf = masraflar[s.id] ?? null;
+          const anahtar = onizlemeAnahtari(s.t, { donemId, senaryoId, calismaKilitli, neden, tarih, masraf });
+          return [s.id, { neden, tarih, masraf, anahtar }] as const;
         }),
       ),
-    [satirlar, nedenler, ortakNeden, tarihler, bugun, donemId, senaryoId, calismaKilitli],
+    [satirlar, nedenler, ortakNeden, tarihler, bugun, donemId, senaryoId, calismaKilitli, masraflar],
   );
 
   // Buradan yüklenebilen her dosya için ilgili ekranın önizleme ucu, gerekenler hazır olunca kendiliğinden çağrılır;
@@ -233,7 +238,7 @@ export default function SmmDosyaYukle() {
         ? fiyatOnizle(ft, { dosya: s.dosya, senaryo: senaryoId, tarih: g.tarih }).then((fiyat) => ({ anahtar, fiyat }))
         : y.tip === "smm_recete"
           ? receteOnizle(s.dosya).then((recete) => ({ anahtar, recete }))
-          : veriOnizle({ kaynak: y.kaynak ?? "", dosya: s.dosya }).then((veri) => ({ anahtar, veri }));
+          : veriOnizle({ kaynak: y.kaynak ?? "", dosya: s.dosya, masrafDahil: g.masraf }).then((veri) => ({ anahtar, veri }));
       void istek
         .catch((e: unknown): Onizleme => ({ anahtar, hata: hataMetni(e) }))
         .then((o) => {
@@ -350,6 +355,9 @@ export default function SmmDosyaYukle() {
     if (!o) return { etiket: "Okunuyor…", ton: "gri", hazir: false, okunuyor: true };
     if (o.hata) return { etiket: "Okunamadı", ton: "kirmizi", hazir: false };
     if (o.fiyat?.ozet.tahminli || o.veri?.tahminli || o.recete?.tahminli) return { etiket: "Onay gerekiyor", ton: "sari", hazir: false };
+    // Dosyadaki toplam ile yazılacak + atlananlar tutmuyorsa (açıklanamayan fark) dosya yüklenmez; sunucu da 422 `mutabakat_farki` döner.
+    const mutabakat = o.fiyat?.ozet.mutabakat ?? o.veri?.mutabakat;
+    if (mutabakat && !mutabakat.tutuyor) return { etiket: "Fark var", ton: "kirmizi", hazir: false };
     // Sunucu tek hatalı satırda dosyanın tamamını reddeder (satış geçmişi, liste fiyatları, stokta kalan, satın alma): hazır sayılmaz.
     if (o.fiyat && o.fiyat.engelleyen > 0) return { etiket: `${o.fiyat.engelleyen} sorunlu satır`, ton: "kirmizi", hazir: false };
     if (o.fiyat && o.fiyat.yazilacak === 0) return { etiket: "Yazılacak değişiklik yok", ton: "gri", hazir: false };
@@ -858,6 +866,7 @@ export default function SmmDosyaYukle() {
                           onSec={(x) => setMasraflar((m) => ({ ...m, [s.id]: x }))}
                         />
                       )}
+                      {ozet.mutabakat && <MutabakatSatiri mutabakat={ozet.mutabakat} />}
                       <details open={engel > 0} className="rounded-xl border border-dashed bg-muted/30 px-3 py-2">
                         <summary className="cursor-pointer text-sm font-medium text-primary">
                           Önizleme ayrıntısı
@@ -873,7 +882,10 @@ export default function SmmDosyaYukle() {
                         </summary>
                         <div className="mt-3 flex flex-col gap-2">
                           <p className="text-sm font-medium">Önizleme — henüz hiçbir şey yazılmadı.</p>
-                          <YuklemeOzetiKutusu ozet={{ ...ozet, uyarilar: [] }} baslik={`${s.dosya.name} — sorunlu satırlar`} />
+                          <YuklemeOzetiKutusu
+                            ozet={{ ...ozet, uyarilar: [], mutabakat: null }}
+                            baslik={`${s.dosya.name} — sorunlu satırlar`}
+                          />
                         </div>
                       </details>
                       {o && sorunluOnayGerekir(s) && ozet.sorunlu.length > 0 && (
@@ -905,8 +917,9 @@ export default function SmmDosyaYukle() {
                           Yanlış yüklediyseniz ilgili ekrandaki "Geri al" ile geri alabilirsiniz.
                         </span>
                       </p>
+                      {sonuc.ozet?.mutabakat && <MutabakatSatiri mutabakat={sonuc.ozet.mutabakat} yuklendi />}
                       {sonuc.ozet && (sonuc.ozet.sorunlu.length > 0 || sonuc.ozet.uyarilar.length > 0) && (
-                        <YuklemeOzetiKutusu ozet={sonuc.ozet} baslik={`${s.dosya.name} — yazılmayan satırlar`} />
+                        <YuklemeOzetiKutusu ozet={{ ...sonuc.ozet, mutabakat: null }} baslik={`${s.dosya.name} — yazılmayan satırlar`} />
                       )}
                       {(sonuc.uyarilar ?? []).length > 0 && (
                         <ul

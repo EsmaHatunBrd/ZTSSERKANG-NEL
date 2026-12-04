@@ -29,11 +29,12 @@ def sorunlu(satir: int | None, kod, alan: str | None, deger, neden: str) -> dict
 
 
 def ozet(okunan: int = 0, yeni: int = 0, degisen: int = 0, ayni: int = 0, silinecek: int = 0, atlanan: int = 0,
-         sorunlu_satirlar: list[dict] | None = None, uyarilar: list[str] | None = None) -> dict:
+         sorunlu_satirlar: list[dict] | None = None, uyarilar: list[str] | None = None, mutabakat=None) -> dict:
     # akıllı eşlemeyle tanınan sütunlar hiçbir zaman sessiz kalmaz: uyarıların başına eklenir; `tahminli` arayüzde onay ister
     from .excel_ortak import akilli_tahmin_var_mi, tahminleri_al
     return {"okunan": okunan, "yeni": yeni, "degisen": degisen, "ayni": ayni, "silinecek": silinecek, "atlanan": atlanan,
-            "sorunlu": list(sorunlu_satirlar or []), "uyarilar": tahminleri_al() + list(uyarilar or []), "tahminli": akilli_tahmin_var_mi()}
+            "sorunlu": list(sorunlu_satirlar or []), "uyarilar": tahminleri_al() + list(uyarilar or []), "tahminli": akilli_tahmin_var_mi(),
+            "mutabakat": None if mutabakat is None else mutabakat.sozluk()}
 
 
 # ---------------------------------------------------------------- esnek sayfa seçimi

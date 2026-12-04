@@ -109,6 +109,8 @@ describe("SMM Veri Girişi — Canias raporları", () => {
     expect(within(bolge).getByRole("radio", { name: /Evet/ })).toBeEnabled();
     expect(bolge).toHaveTextContent("Varsayılan: Evet");
     await userEvent.click(within(bolge).getByRole("radio", { name: "Hayır" }));
+    // önizleme seçime göre yeniden istenir (ekrandaki rakamlar yazılacak olandır); kutu bu sırada kaybolmaz
+    await waitFor(() => expect(formlar.filter((f) => f.masraf_dahil === "false")).toHaveLength(1));
     await userEvent.click(within(bolge).getByRole("button", { name: "Uygula" }));
     await waitFor(() => expect(govdeler).toHaveLength(1));
     expect(formlar.at(-1)?.masraf_dahil).toBe("false");

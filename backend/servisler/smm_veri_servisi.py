@@ -23,6 +23,7 @@ from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..depo import modeller as m
+from . import mutabakat as mb
 from . import smm_canias_okuyucu as co
 from . import smm_excel_okuyucu as eo
 from . import yukleme_yedegi as yy
@@ -141,6 +142,12 @@ def _kalem_dosyasi(icerik: bytes, kaynak: str, wb=None) -> tuple[dict[str, dict[
     toplam: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: SIFIR))
     adlar: dict[str, dict] = {}
     t = TANIMLAR[kaynak]
+    # mutabakat (kural 4): tutar sütunu varsa TL, yoksa ilk miktar sütunu. Ham değer sütundan olduğu gibi, okuyucudan bağımsız alınır.
+    ic_m, alan_m = next(((ic, a) for ic, a in _SAYILAR[kaynak] if ic == "tutar" and ic in o.sutun), _SAYILAR[kaynak][0])
+    mut = ozet.mutabakat = mb.Mutabakat("TL" if ic_m == "tutar" else "miktar")
+    ham_m = lambda r: sayi_cevir(o.hucre(r, ic_m), "")[0] if ic_m in o.sutun else None
+    for _, r in o.satirlar:
+        mut.ham(ham_m(r))
     for satir_no, r in o.satirlar:
         kod = eo.kod_metni(o.hucre(r, "kod"))
         degerler, hatali = {}, False
@@ -158,11 +165,14 @@ def _kalem_dosyasi(icerik: bytes, kaynak: str, wb=None) -> tuple[dict[str, dict[
             if degerler or hatali:
                 ozet.atlanan += 1
                 ozet.sorun(satir_no, None, t.sutun("kod").gorunen, None, "kod boş (toplam / ara satır olabilir); satır atlandı")
+                mut.atla("kodu_bos", ham_m(r))
             else:
                 ozet.okunan -= 1   # kodu da sayısı da olmayan satır (açıklama, boş görünen satır): sayılmaz
+                mut.atla("aciklama", ham_m(r))
             continue
         if hatali:
             ozet.atlanan += 1
+            mut.atla("okunamadi", ham_m(r))
             continue
         dolu = bool(degerler)
         if kaynak == "alim":   # G ve K her satırda alıma; L yalnız hareket türü 'Satış' ('SATIŞ', 'Satis' de) olan satırda satışa
@@ -172,7 +182,9 @@ def _kalem_dosyasi(icerik: bytes, kaynak: str, wb=None) -> tuple[dict[str, dict[
         if not dolu:
             ozet.atlanan += 1
             ozet.sorun(satir_no, kod, t.sutun(_SAYILAR[kaynak][0][0]).gorunen, None, "miktar boş; satır atlandı")
+            mut.atla("miktari_bos", ham_m(r))
             continue
+        mut.yaz(degerler.get(alan_m))
         x = toplam[kod]
         for alan, v in degerler.items():
             x[alan] += v
@@ -183,6 +195,7 @@ def _kalem_dosyasi(icerik: bytes, kaynak: str, wb=None) -> tuple[dict[str, dict[
             a["ad"] = ad
         if birim and not a.get("birim"):
             a["birim"] = birim
+    mut.kalem = len(toplam)
     return {k: dict(v) for k, v in toplam.items()}, adlar, ozet
 
 
@@ -221,6 +234,19 @@ def _donem_ici(d: m.SmmDonem, t) -> bool:
     return t.year == d.yil and t.month == d.ay
 
 
+def _alim_ham_degeri(r: co.Rapor, h: tuple, masraf_dahil: bool) -> Decimal | None:
+    """Satırın alım tutarı, sütunlardan olduğu gibi (mutabakatın ham toplamı; okuyucunun atlama kararlarından bağımsız).
+    Detay: Toplam Net(TL) (+ masraflar). Özet: Miktar × TL fiyat (+ Miktar × masraf), kuruşa yuvarlı. Okunamayan hücre 0 sayılır."""
+    v = lambda ad: sayi_cevir(r.hucre(h, ad), "")[0] if ad in r.sutun else None
+    if r.bicim == "alim_detay":
+        return (v("tutar") or SIFIR) + (((v("masraf") or SIFIR) + (v("diger") or SIFIR)) if masraf_dahil else SIFIR)
+    miktar, fiyat = v("miktar"), v("fiyat_tl")
+    if miktar is None or fiyat is None:
+        return None
+    masraf = (miktar * (v("masraf") or SIFIR)).quantize(_KURUS, rounding=ROUND_HALF_UP)
+    return (miktar * fiyat).quantize(_KURUS, rounding=ROUND_HALF_UP) + (masraf if masraf_dahil else SIFIR)
+
+
 def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple[dict, dict, eo.Ozet, dict]:
     """Alımlar Detay / Özet -> kod -> {alim_miktar, alim_tutar}. Masraf: varsayılan DAHİL (alış maliyetine nakliye vb. masraflar eklenir;
     en olası kural, doğrulanmalı); kullanıcı 'Hayır' seçerse hariç. Özet'te 'Toplam Masraf (TL)' birim başına TL kabul edilir."""
@@ -236,22 +262,29 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
     masraf_top, eksi, donem_disi = SIFIR, 0, 0
     hizmet: dict[str, int] = defaultdict(int)
     sut = co.SUTUNLAR[r.bicim]
+    mut = ozet.mutabakat = mb.Mutabakat("TL")
+    ham = lambda h: _alim_ham_degeri(r, h, masraf_dahil)
+    for _, h in r.satirlar:
+        mut.ham(ham(h))
     for satir_no, h in r.satirlar:
         kod = eo.kod_metni(r.hucre(h, "kod"))
         ozet.okunan += 1
         if not kod:
             ozet.atlanan += 1
             ozet.sorun(satir_no, None, "Malzeme", None, "Malzeme boş (toplam / ara satır olabilir); satır atlandı")
+            mut.atla("kodu_bos", ham(h))
             continue
         if kod.upper().startswith("H."):   # hizmet kodu (nakliye, bakım vb.): stoklu malzeme değil, SMM stok alımına girmez
             hizmet[kod] += 1
             ozet.atlanan += 1
+            mut.atla("hizmet_kodu", ham(h))
             continue
         if detay and "tarih" in r.sutun:   # aylık SMM: yalnız dönem ayındaki faturalar (rapor birkaç ayı kapsayabilir)
             t = _canias_tarih(r.hucre(h, "tarih"))
             if t is not None and not _donem_ici(d, t):
                 donem_disi += 1
                 ozet.atlanan += 1
+                mut.atla("donem_disi", ham(h))
                 continue
         miktar, h1 = _sayi(ozet, satir_no, kod, r.hucre(h, "miktar"), "Miktar")
         if detay:
@@ -266,6 +299,7 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
             hatali = h1 or h2 or h3
         if hatali:
             ozet.atlanan += 1
+            mut.atla("okunamadi", ham(h))
             continue
         if detay:
             satir_masraf = (masraf or SIFIR) + (diger or SIFIR)
@@ -282,7 +316,9 @@ def _canias_alim(r: co.Rapor, d: m.SmmDonem, masraf_dahil: bool | None) -> tuple
         x = toplam[kod]
         x["alim_miktar"] += miktar
         x["alim_tutar"] += tutar
+        mut.yaz(tutar)
         _ad_birim(adlar, kod, r.hucre(h, "ad"), r.hucre(h, "birim"))
+    mut.kalem = len(toplam)
     u = ozet.uyarilar
     u.append(f"{r.ad} raporu okundu ('{r.sayfa}' sayfası). Tutarlar TL sütunlarından alındı; kur çevrimi yapılmadı. Tedarikçi bilgisi okunmadı.")
     if detay:
@@ -627,6 +663,7 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
     if kaynak == "satis" and h["yeni_sayi"] == 0 and ek.get("bicim") not in (None, "sablon"):
         raise DogrulamaHatasi(f"Bu Satış Raporu'nda {donem_adi(d)} için dönemde kalemi olan hammadde / yarı mamul (150 / 151) satışı yok; "
                               "yazılacak bir şey bulunmadı (satış kaynağı zorunlu değil). Önizlemedeki uyarılara bakın.", kod="bos_dosya")
+    mb.denetle(ozet.mutabakat)
     satir_kaybi_denetle(h["mevcut_sayi"], h["yeni_sayi"], onay, ne)
     sorunlu_onayi_denetle(ozet.sorunlu, sorunlu_onay)
     alanlar = h.get("alanlar") or k["alanlar"]
