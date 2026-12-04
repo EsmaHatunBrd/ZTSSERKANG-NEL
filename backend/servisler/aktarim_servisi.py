@@ -315,7 +315,7 @@ def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
         if not degisti:
             out["ayni"] += 1
     esikler = fiyat_esikleri(s, senaryo_id, gecerlilik_basi or date.today())
-    uyarilar = []
+    uyarilar = list(okunan["uyarilar"])
     for f in out["fiyat_degisen"]:
         oran = buyuk_degisim(Decimal(f["eski"]), Decimal(f["yeni"]), f["para"], esikler) if f["para"] == f["eski_para"] or not f["eski_para"] else None
         if oran is not None:

@@ -120,23 +120,24 @@ def salma_alanlari(tam: bool):
             Alan("revize", SALMA_REVIZE, zorunlu=False)]
 
 
-def _revize_sutunu(baslik: list, e) -> int | None:
-    """Revize fiyat sütunu: adıyla bulunduysa o; yoksa fiyat sütunundan sonra ikinci bir fiyat başlığı (S.ALMA BF'de I aynı başlıkla
-    durur); o da yoksa klasik düzende (A kod, F fiyat) I sütunu başlığı boşsa I."""
+def _revize_sutunu(baslik: list, e) -> tuple[int | None, bool]:
+    """(revize fiyat sütunu, konumdan mı). Adıyla bulunduysa o; yoksa fiyat sütunundan sonra ikinci bir fiyat başlığı (S.ALMA BF'de I
+    aynı başlıkla durur); o da yoksa klasik düzende (A kod, F fiyat) I sütunu başlığı boşsa I. Son durum başlığa değil KONUMA dayanır:
+    sütunda veri varsa tahmindir (bkz. salma_oku)."""
     if "revize" in e.sutun:
-        return e.sutun["revize"]
+        return e.sutun["revize"], False
     from .excel_ortak import baslik_anahtari
     fiyat_anahtarlari = {baslik_anahtari(x) for x in SALMA_FIYAT}
     for i in range(e.sutun["fiyat"] + 1, len(baslik)):
         k = baslik_anahtari(baslik[i])
         if k in fiyat_anahtarlari or (k and "fiyat" in k and i == SUTUN_REVIZE_FIYAT):
-            return i
+            return i, False
     if e.sutun.get("kod") == 0 and e.sutun["fiyat"] == SUTUN_ILK_FIYAT and len(baslik) > SUTUN_REVIZE_FIYAT \
             and not baslik_anahtari(baslik[SUTUN_REVIZE_FIYAT]):
-        return SUTUN_REVIZE_FIYAT
+        return SUTUN_REVIZE_FIYAT, True
     if e.sutun.get("kod") == 0 and e.sutun["fiyat"] == SUTUN_ILK_FIYAT and len(baslik) <= SUTUN_REVIZE_FIYAT:
-        return SUTUN_REVIZE_FIYAT   # başlıksız I: değer varsa okunur (hücre yoksa boş sayılır)
-    return None
+        return SUTUN_REVIZE_FIYAT, True   # başlıksız I: değer varsa okunur (hücre yoksa boş sayılır)
+    return None, False
 
 
 def _fiyat_hucresi(v, alan: str, satir: int, kod: str, sorunlu: list) -> tuple[Decimal | None, bool]:
@@ -155,15 +156,24 @@ def _fiyat_hucresi(v, alan: str, satir: int, kod: str, sorunlu: list) -> tuple[D
 
 def salma_oku(ws, tam: bool, ne: str) -> dict:
     """S.ALMA BF düzenindeki (ya da kullanıcının kendi) tabloyu başlık adlarıyla okur.
-    Dönüş: {"satirlar": [{satir, kod, ad, tip, birim, para, fiyat, revize, zs}], "sorunlu": [...], "okunan": n, "baslik_satiri": r}.
-    Fiyatı (F ya da revize) sayı olmayan satır `sorunlu`dur ve `satirlar`a girmez."""
-    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi
+    Dönüş: {"satirlar": [{satir, kod, ad, tip, birim, para, fiyat, revize, zs}], "sorunlu": [...], "okunan": n, "baslik_satiri": r,
+    "uyarilar": [...]}. Fiyatı (F ya da revize) sayı olmayan satır `sorunlu`dur ve `satirlar`a girmez.
+    Başlıksız I sütununda veri varsa revize fiyat KONUMDAN okunur; bu tahmindir: önizlemede uyarı ve `tahminli`, yazan istekte 422
+    `tahmin_onayi` (bkz. excel_ortak.tahmin_bildir). Çaresi Excel'de I sütununa başlık yazmaktır."""
+    from .excel_ortak import baslik_satirini_bul, baslik_tekrari_mi, tahmin_bildir
     from .yukleme_guvenligi import sorunlu as sorunlu_satir
     hepsi = list(ws.iter_rows(values_only=True))
     e = baslik_satirini_bul(iter(hepsi), salma_alanlari(tam), ne=ne, akilli=True, okuyucu="satin_alma" if tam else "fiyat_listesi")
     baslik = list(hepsi[e.satir - 1])
-    revize_i = _revize_sutunu(baslik, e)
+    revize_i, konumdan = _revize_sutunu(baslik, e)
     hucre = lambda r, i: (r[i] if i is not None and i < len(r) else None)
+    uyarilar: list[str] = []
+    if konumdan:
+        if any(hucre(list(r or ()), revize_i) not in (None, "") for r in hepsi[e.satir:]):
+            uyarilar.append("'Revize fiyat' sütunu başlıksız I sütunundan okundu; Excel'de I sütununa başlık yazın (örneğin 'Revize Fiyat').")
+            tahmin_bildir(uyarilar, {"okuyucu": "satin_alma" if tam else "fiyat_listesi"})
+        else:
+            revize_i = None
     metin = lambda v: (v.strip() if isinstance(v, str) else v) or None
     satirlar, sorunlu, okunan = [], [], 0
     for no, r in enumerate(hepsi[e.satir:], start=e.satir + 1):
@@ -186,7 +196,7 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
                          "para": str(para).upper() if para else None, "fiyat": f, "revize": rv if rv is not None and rv != f else None,
                          "zs": str(zs).upper() if zs else None})
     # Aynı kod iki kez: son satır geçerli (eski davranış); önizlemede uyarı olarak görünür.
-    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "baslik_satiri": e.satir}
+    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "baslik_satiri": e.satir, "uyarilar": uyarilar}
 
 
 def _ayni_fiyat_kaydi_var_mi(s: Session, senaryo_id: int, kod: str, fiyat: Decimal) -> bool:
@@ -552,6 +562,7 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     else:
         ws = sayfa_sec(wb, "S.ALMA BF", ("SALMA BF", "Fiyat Listesi", "Malzeme Fiyat Listesi"), ilk_sayfaya_dus=True, kanonik_ad=False)
         okunan = salma_oku(ws, tam=False, ne="fiyat listesi")
+        uyarilar += okunan["uyarilar"]
         gorulen: dict[str, int] = {}
         for x in okunan["satirlar"]:
             kod = x["kod"]

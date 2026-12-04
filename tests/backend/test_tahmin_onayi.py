@@ -213,3 +213,42 @@ def test_esleme_onerisi_konumdan_okunan_sutunlari_secili_getirir(istemci):  # no
     # kod bilinen yerinde değilse konum önerilmez
     o = _oner(istemci, _rapor(["Ad", "MalzemeKodu"] + [""] * 12 + ["TOPLAM"], [["Biber salamura", "01-1"] + [0] * 12 + [200]]), "smm:uretim").json()
     assert {a["ad"]: a["oneri_nedeni"] for a in o["alanlar"]}["miktar"] != "konum"
+
+
+# ---------------------------------------------------------------- satın alma: başlıksız I sütunu (revize fiyat) konumdan okunmaz
+SALMA_ADLI = ["Malzeme", "Açıklama", "Malzeme Tipi", "Stok Birimi", "Para Birimi", "Bütçe Birim Fiyatları", "Not", "Not 2"]
+
+
+def _salma_i(i_baslik, i_deger) -> bytes:
+    """Başlıkları adla tanınan klasik düzen (A kod, F fiyat); I sütununun başlığı ve ilk satırdaki değeri parametre."""
+    return _kitap(SALMA_ADLI + [i_baslik], [["99.10.001", "Test Hıyar", "0001-Hammadde", "KG", "TL", 18.5, None, None, i_deger],
+                                           ["99.11.001", "Test Tuz", "0017-Yardımcı Malzeme", "KG", "TL", 4.2, None, None, None]], sayfa="S.ALMA BF")
+
+
+def test_satin_alma_basliksiz_i_sutunu_doluysa_tahmindir_onaysiz_yazilmaz(istemci):  # noqa: F811
+    sid = _senaryo(istemci)
+    icerik = _salma_i(None, 20)
+    r = istemci.post(f"{A}/aktarim/satin-alma/onizle", files={"dosya": (AD, icerik)}, data={"senaryo": str(sid)})
+    assert r.status_code == 200 and r.json()["ozet"]["tahminli"] is True, r.text
+    assert any("başlıksız I sütunundan okundu" in u for u in r.json()["ozet"]["uyarilar"]), r.text
+    onceki = istemci.get(f"{A}/malzemeler", params={"senaryo": sid}).json()
+    r = _uygula(istemci, sid, icerik)
+    assert r.status_code == 422 and r.json()["kod"] == "tahmin_onayi" and "I sütununa başlık yazın" in r.json()["mesaj"], r.text
+    assert istemci.get(f"{A}/malzemeler", params={"senaryo": sid}).json() == onceki   # hiçbir kart / fiyat yazılmadı
+
+
+def test_satin_alma_i_sutununa_baslik_yazilinca_onay_istenmez_ve_revize_okunur(istemci):  # noqa: F811
+    sid = _senaryo(istemci)
+    icerik = _salma_i("Revize Fiyat", 20)
+    r = istemci.post(f"{A}/aktarim/satin-alma/onizle", files={"dosya": (AD, icerik)}, data={"senaryo": str(sid)})
+    assert r.status_code == 200 and r.json()["ozet"]["tahminli"] is False, r.text
+    assert [(x["kod"], x["revize"]) for x in r.json()["revize"]] == [("99.10.001", "20")], r.text
+    assert _uygula(istemci, sid, icerik).status_code == 200
+
+
+def test_satin_alma_basliksiz_i_sutunu_bossa_tahmin_sayilmaz(istemci):  # noqa: F811
+    sid = _senaryo(istemci)
+    icerik = _salma_i(None, None)
+    r = istemci.post(f"{A}/aktarim/satin-alma/onizle", files={"dosya": (AD, icerik)}, data={"senaryo": str(sid)})
+    assert r.status_code == 200 and r.json()["ozet"]["tahminli"] is False and r.json()["revize"] == [], r.text
+    assert _uygula(istemci, sid, icerik).status_code == 200

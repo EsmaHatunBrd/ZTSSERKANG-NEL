@@ -7,6 +7,10 @@ Tarih: 03.12.2026 · Durum: **onaylandı** (03.12.2026; kural 2 kararı: açık 
 - **Konumdan okuma da tahmindir (kural 1).** SMM aylık kaynaklarında "SMM Excel düzeni" (başlığı tanınmayan sütunun bilinen yerinden
   okunması) ve üretim adetlerinde "klasik düzen" (C-F ve H sütunları) artık `tahminli` sayılır: önizlemede uyarı, yazan istekte 422
   `tahmin_onayi`. Onay yine kayıtlı eşlemeyle bir kez verilir. Başlığı boş ama dolu sütun onaylanamaz; Excel'de başlık yazılmalıdır.
+- **Satın alma / fiyat listesi, başlıksız I sütunu (kural 1).** Klasik düzende (A kod, F fiyat) başlığı boş I sütununda veri varsa
+  "revize fiyat" konumdan okunur; bu da tahmindir (önizlemede uyarı, yazan istekte 422). Başlıksız sütun eşlemeyle onaylanamaz;
+  Excel'de I sütununa başlık yazılır (örneğin "Revize Fiyat"). I boşsa ya da başlığı varsa onay istenmez. Tüm çalışma kitabı
+  yüklemesi kapsam dışıdır.
 - **Üretim adetleri (kural 2).** Okunamayan satır varsa `sorunlu_onay` olmadan 409; onay günlüğe "Üretim adetleri" kaydı olarak düşer.
 - **SMM dönem kitabı (kural 2).** Aşağıdaki "kapsam dışı" notunun istisnası: sayı sütununda metin yazılmış hücreler 0 okunduğu için
   `sorunlu_onay` olmadan 409 (`alanlar.hucre = true`, sayı = hücre sayısı). Onay ekranı "N hücre 0 okunacak" der.
