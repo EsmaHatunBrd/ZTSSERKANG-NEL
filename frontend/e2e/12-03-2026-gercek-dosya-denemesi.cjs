@@ -57,6 +57,20 @@ const istek = [];
   if ((await neden.count()) > 0) await neden.fill("Gerçek dosya denemesi");
   await sayfa.waitForTimeout(1500);
   await okunsun();
+  // Risksiz yükleme (04.12.2026): tahminle tanınan dosya ve okunamayan satırı olan dosya açık onay bekler; bekleyenler yazdırılır, sonra onaylanır.
+  const tahminli = await dugme(/^Sütunları onayla — /).count();
+  const kutular = await sayfa.getByRole("checkbox", { name: /satır olmadan yükle/ }).all();
+  console.log(`onay bekleyen: ${tahminli} tahminli dosya, ${kutular.length} okunamayan satırlı dosya`);
+  await goruntu("2a-onay-bekleyen");
+  for (let i = 0; i < tahminli; i++) {
+    await dugme(/^Sütunları onayla — /).first().click();
+    const pencere = sayfa.getByRole("dialog", { name: /Sütunları eşle/ });
+    await pencere.getByRole("list", { name: "Alanlar" }).waitFor({ timeout: 60000 });
+    await pencere.getByRole("button", { name: "Kaydet ve tanı" }).click();
+    await pencere.waitFor({ state: "hidden", timeout: 60000 });
+  }
+  for (const k of kutular) await k.check();
+  await okunsun();
   await goruntu("2-hazir");
   console.log(await ana());
 

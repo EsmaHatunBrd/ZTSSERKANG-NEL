@@ -106,6 +106,22 @@ async function temizle() {
     await kilidiAc();
     await sayfa.getByRole("textbox", { name: "Değişiklik nedeni", exact: true }).fill("Deneme turu");
     await sayfa.waitForFunction(() => !document.body.innerText.includes("Okunuyor…"), null, { timeout: 40000 });
+    // Risksiz yükleme (04.12.2026): sütunları tahminle tanınan dosya onaylanmadan, okunamayan satırı olan dosya açık onay verilmeden hazır olmaz.
+    const onayBekleyen = await sayfa.getByText("Onay gerekiyor", { exact: true }).count();
+    if (onayBekleyen < 1) throw new Error("tahminle tanınan dosya 'Onay gerekiyor' olmadı");
+    if ((await hazirSayisi()) >= 7) throw new Error("onay bekleyen dosya hazır sayılmış");
+    await goruntu("2a-onay-gerekiyor");
+    for (let i = 0; i < onayBekleyen; i++) {
+      await dugme(/^Sütunları onayla — /).first().click();
+      const pencere = sayfa.getByRole("dialog", { name: /Sütunları eşle/ });
+      await pencere.getByRole("list", { name: "Alanlar" }).waitFor({ timeout: 20000 });
+      if (i === 0) await goruntu("2b-sutunlari-onayla");
+      await pencere.getByRole("button", { name: "Kaydet ve tanı" }).click();
+      await pencere.waitFor({ state: "hidden", timeout: 20000 });
+    }
+    await sayfa.waitForFunction(() => !document.body.innerText.includes("Okunuyor…"), null, { timeout: 40000 });
+    if (await sayfa.getByText("Onay gerekiyor", { exact: true }).count()) throw new Error("onaydan sonra hâlâ 'Onay gerekiyor' var");
+    for (const kutu of await sayfa.getByRole("checkbox", { name: /satır olmadan yükle/ }).all()) await kutu.check();
     const n = await hazirSayisi();
     if (n !== 7) throw new Error(`hazır ${n}, beklenen 7 (satış raporunda bu döneme yazılacak satır yok)`);
     await bekle("Yüklenecek satır yok");
@@ -185,7 +201,7 @@ async function temizle() {
     await sayfa.getByRole("combobox", { name: /^Açıklama/ }).selectOption({ label: "Tanım" });
     await dugme("Kaydet ve tanı").click();
     await bekle("kayıtlı eşleme");
-    await bekle("Kayıtlı sütun eşlemeleri (1)");
+    await sayfa.getByText(/Kayıtlı sütun eşlemeleri \([1-9]\d*\)/).waitFor({ timeout: 20000 });
   });
   await adim("Aynı dosya yeniden bırakılınca sormadan tanınır", async () => {
     await temizle();
@@ -205,11 +221,12 @@ async function temizle() {
   });
   await adim("Kayıtlı eşleme silinir; dosya yeniden tanınmaz olur", async () => {
     await temizle();
-    await sayfa.getByText(/Kayıtlı sütun eşlemeleri \(1\)/).click();
-    await sayfa.getByRole("button", { name: /sil/i }).first().click();
+    await sayfa.getByText(/Kayıtlı sütun eşlemeleri \(\d+\)/).click();
+    const silDugmesi = sayfa.getByRole("button", { name: "Eşlemeyi sil — Satın alma fiyat listesi" });
+    await silDugmesi.first().click();
     const pencere = sayfa.getByRole("dialog");
     await pencere.getByRole("button", { name: /sil|evet/i }).last().click();
-    await bekle("Kayıtlı sütun eşlemeleri (0)");
+    await silDugmesi.waitFor({ state: "detached", timeout: 20000 });
     await birak([duz("12-fiyat-listesi-bilinmeyen-basliklar")]);
     await dugme(/Sütunları eşle/).waitFor({ timeout: 30000 });
     await temizle();

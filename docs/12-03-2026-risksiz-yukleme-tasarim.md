@@ -1,6 +1,6 @@
 # Risksiz yükleme: tahminle ya da eksikle hiçbir şey kendiliğinden yazılmaz
 
-Tarih: 03.12.2026 · Durum: **onay bekliyor** (kod yazılmadı)
+Tarih: 03.12.2026 · Durum: **onaylandı** (03.12.2026; kural 2 kararı: açık onay). Kural 1, 2 ve 3 uygulandı (04.12.2026, Plan 1); kural 4 (mutabakat) Plan 2'de.
 
 ## Neden
 
