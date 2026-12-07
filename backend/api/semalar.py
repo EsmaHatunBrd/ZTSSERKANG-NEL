@@ -2011,6 +2011,7 @@ class SmmAnaReceteOnizleme(BaseModel):
     sorunlu: list["SorunluSatir"] = []
     uyarilar: list[str] = []
     tahminli: bool = False
+    mutabakat: Mutabakat | None = None
 
 
 class SmmKorunanRecete(BaseModel):

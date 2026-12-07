@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
+from . import mutabakat as mb
 from .excel_ortak import baslik_anahtari, sayi_cevir
 from .smm_excel_okuyucu import Ozet, kod_metni
 
@@ -96,6 +97,10 @@ def oku(wb) -> tuple[list[dict], Ozet]:
         return r[i] if i is not None and i < len(r) else None
 
     ozet = Ozet(uyarilar=[FIRE_UYARISI, MIKTAR_UYARISI])
+    # mutabakat (kural 4): yalnız satır sayısı. Miktarlar üst kalemin miktarına bölünerek yazıldığı için sütun toplamı yazılanla
+    # karşılaştırılamaz. Boş satır sayılmaz; her dolu satır tam bir kutuya düşer (ürün satırı ve araya giren başlık: veri dışı).
+    mut = ozet.mutabakat = mb.Mutabakat("satir")
+    ana_neden = "okunamadi"      # ana None iken alt satırların neden atlandığı
     out: list[dict] = []
     gorulen: set[tuple[str, str]] = set()
     ana: dict | None = None      # geçerli blok; None ise alt satırlar atlanır
@@ -104,24 +109,30 @@ def oku(wb) -> tuple[list[dict], Ozet]:
         r = tuple(r or ())
         if not any(x not in (None, "") for x in r):
             continue
+        mut.ham()
         ilk, kod = _seviye_metni(h(r, "seviye")), kod_metni(h(r, "kod"))
         if not kod:
+            mut.atla("kodu_bos")
             continue   # toplam / açıklama satırı
         if _baslik_tekrari(r, sutun):
+            mut.atla("aciklama")
             continue   # çok sayfalı dökümde araya giren başlık satırı
         if ilk == kod:   # blok başlığı
             blok_goruldu = True
             alt = _alternatif(h(r, "alternatif"))
             miktar, hata = sayi_cevir(h(r, "miktar"), "Miktar")
             if (kod, alt) in gorulen:
-                ana = None   # aynı kalemin ikinci açılımı: ilki alındı
+                ana, ana_neden = None, "yinelenen"   # aynı kalemin ikinci açılımı: ilki alındı
+                mut.atla("yinelenen")
                 continue
             gorulen.add((kod, alt))
             if hata or miktar is None or miktar <= 0:
                 ozet.sorun(no, kod, "Miktar", h(r, "miktar"), (hata or "Üst kalem miktarı boş ya da sıfır") + "; bu kalemin reçetesi yazılmadı")
                 ozet.atlanan += 1
-                ana = None
+                ana, ana_neden = None, "okunamadi"
+                mut.atla("okunamadi")
                 continue
+            mut.atla("aciklama")   # ürün (üst kalem) satırı: kendisi reçete satırı değildir
             ana = {"kod": kod, "ad": _metin(h(r, "ad")), "alternatif": alt, "miktar": miktar}
             continue
         if not blok_goruldu:   # dosya üst kalem satırı olmadan başlıyor: hangi ürüne ait olduğu bilinemez
@@ -129,13 +140,16 @@ def oku(wb) -> tuple[list[dict], Ozet]:
                 ozet.sorun(no, kod, "Ü.Ağacı Sev", h(r, "seviye"), "Bu satırdan önce üst kalem (ürün) satırı yok; ilk ürün satırına kadar olan satırlar yazılmadı")
                 sahipsiz_bildirildi = True
             ozet.atlanan += 1
+            mut.atla("okunamadi")
             continue
         if ana is None:
+            mut.atla(ana_neden)
             continue   # tekrar eden ya da başlığı sorunlu blok: başlıkta bildirildi / ilki alındı
         ozet.okunan += 1
         if not ilk or not _SEVIYE.match(ilk):
             ozet.sorun(no, f"{ana['kod']} / {kod}", "Ü.Ağacı Sev", h(r, "seviye"), "Seviye tanınmadı (beklenen: 0, 1*, 2 gibi); satır yazılmadı")
             ozet.atlanan += 1
+            mut.atla("okunamadi")
             continue
         miktar, hata = sayi_cevir(h(r, "miktar"), "Miktar")
         if miktar is None and hata is None:
@@ -145,11 +159,14 @@ def oku(wb) -> tuple[list[dict], Ozet]:
         if hata:
             ozet.sorun(no, f"{ana['kod']} / {kod}", "Miktar", h(r, "miktar"), hata + "; satır yazılmadı")
             ozet.atlanan += 1
+            mut.atla("okunamadi")
             continue
+        mut.yaz()
         tip = _TIP.match(_metin(h(r, "tip")) or "")
         birim_miktar = miktar if ana["miktar"] == 1 else (miktar / ana["miktar"]).quantize(HASSASIYET).normalize()
         out.append({"ana_kod": ana["kod"], "ana_ad": ana["ad"], "alternatif": ana["alternatif"],
                     "satir_no": int(tip.group(1)) if tip else 0, "kalem_tipi": int(tip.group(2)) if tip else None,
                     "malzeme_kod": kod, "malzeme_ad": _metin(h(r, "ad")), "miktar": birim_miktar,
                     "birim": _metin(h(r, "birim")), "fire_orani": Decimal(0)})
+    mut.kalem = len({x["ana_kod"] for x in out})
     return out, ozet

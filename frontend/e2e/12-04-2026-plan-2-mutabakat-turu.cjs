@@ -109,6 +109,31 @@ const duz = (s) => s.replace(/\s+/g, " ");
     return `${stok} || ${satis}`;
   });
 
+  await adim("Gider mizanı ve reçete dökümleri (TBLRESULT, FINALLIST): kapsam dışı, yinelenen ve okunamayan satırlar rakamla görünür", async () => {
+    await dugme("Listeyi temizle").click();
+    const adlar = ["gider-mizani-mutabakat", "urun-agaci-dokumu-mutabakat", "urun-agaci-raporu-mutabakat"];
+    await sayfa.locator('input[type="file"]').first().setInputFiles(adlar.map(dosya));
+    const oku = async (ad) => {
+      const m = satir(ad).getByRole("group", { name: "Mutabakat" });
+      await m.waitFor({ timeout: 40000 });
+      return duz(await m.innerText());
+    };
+    const beklenen = {
+      "gider-mizani-mutabakat": ["Dosyada 7 satır · 10.037,00 TL", "yazılacak 3 kalem (3 satır) · 5.010,00 TL", "1 satır kapsam dışı (5,00 TL)", "1 satır yinelenen (7,00 TL)", "1 satır okunamadı"],
+      "urun-agaci-dokumu-mutabakat": ["Dosyada 4 satır · 3,7", "yazılacak 2 kalem (2 satır) · 0,7 (miktar toplamı)", "1 satır okunamadı"],
+      "urun-agaci-raporu-mutabakat": ["Dosyada 6 satır", "yazılacak 3 kalem (5 satır)", "1 satır okunamadı"],
+    };
+    const cikti = [];
+    for (const ad of adlar) {
+      const metin = await oku(ad);
+      for (const b of beklenen[ad]) if (!metin.includes(b)) throw new Error(`${ad}: '${b}' yok: ${metin}`);
+      cikti.push(metin);
+    }
+    if ((await sayfa.getByText("Fark var", { exact: true }).count()) > 0) throw new Error("'Fark var' çıkmış");
+    await goruntu("4-mizan-recete-mutabakat");
+    return cikti.join(" || ");
+  });
+
   await tarayici.close();
   const gecen = sonuc.filter((s) => s.tamam).length;
   console.log(`\n${gecen} / ${sonuc.length} adım geçti`);

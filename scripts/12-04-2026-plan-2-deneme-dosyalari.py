@@ -12,7 +12,10 @@ UZANTI = ".xl" + "sx"
 
 
 def main() -> None:
+    from tests.backend.test_mutabakat import BOZUK_SEVIYE, TBL, _tblresult
     from tests.backend.test_smm_canias_raporlari import DETAY, EKIM, EYLUL, alim_detay, satis_raporu, stok_ozet
+    from tests.backend.test_urun_agaci_finallist import finallist
+    from tests.backend.test_yukleme_guvenligi_smm import _mizan
     HEDEF.mkdir(parents=True, exist_ok=True)
     hizmet = ("A1", EKIM, "H.NAK", 1, "AD", 100, 100, None, None)
     dosyalar = {
@@ -23,6 +26,12 @@ def main() -> None:
         # Canias Satış Raporu: 4 satır · 9 → dönem dışı 4, eksi 1 (-1), kalemi yok 1; kalanı (HM-1 = 5) dönemdeki türüne göre
         "satis-raporu-mutabakat": satis_raporu([("F01", EKIM, "HM-1", 5), ("F01", EYLUL, "HM-1", 4), ("F01", EKIM, "AMB-1", -1),
                                                 ("F01", EKIM, "ZZZ-9", 1)]),
+        # Gider mizanı: 7 satır · 10.037,00 TL → 3 hesap · 5.010,00 TL; alt hesap 5, yinelenen 720 7, okunamayan 740, kodu boş 5.015
+        "gider-mizani-mutabakat": _mizan([("710", 10), ("720", 2000), ("720.01", 5), ("730", 3000), ("720", 7), ("740", "x"), (None, 5015)]),
+        # Canias ürün ağacı dökümü (TBLRESULT): 4 satır · 3,7 → 2 ürün (2 satır) · 0,7; kodu boş 3, okunamayan 1
+        "urun-agaci-dokumu-mutabakat": _tblresult(TBL),
+        # Ürün ağacı raporu (FINALLIST): 6 satır → 3 ürün (5 satır); 1 satır okunamadı (seviye tanınmadı)
+        "urun-agaci-raporu-mutabakat": finallist([BOZUK_SEVIYE]),
     }
     for ad, icerik in dosyalar.items():
         (HEDEF / f"{ad}{UZANTI}").write_bytes(icerik)

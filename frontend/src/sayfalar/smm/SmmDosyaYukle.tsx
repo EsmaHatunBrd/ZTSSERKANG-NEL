@@ -139,6 +139,7 @@ function receteOzeti(o: SmmAnaReceteOnizleme): YuklemeOzetiT {
     atlanan: o.atlanan ?? 0,
     sorunlu: o.sorunlu ?? [],
     uyarilar: o.uyarilar ?? [],
+    mutabakat: o.mutabakat ?? null,
   };
 }
 
@@ -356,7 +357,7 @@ export default function SmmDosyaYukle() {
     if (o.hata) return { etiket: "Okunamadı", ton: "kirmizi", hazir: false };
     if (o.fiyat?.ozet.tahminli || o.veri?.tahminli || o.recete?.tahminli) return { etiket: "Onay gerekiyor", ton: "sari", hazir: false };
     // Dosyadaki toplam ile yazılacak + atlananlar tutmuyorsa (açıklanamayan fark) dosya yüklenmez; sunucu da 422 `mutabakat_farki` döner.
-    const mutabakat = o.fiyat?.ozet.mutabakat ?? o.veri?.mutabakat;
+    const mutabakat = o.fiyat?.ozet.mutabakat ?? o.veri?.mutabakat ?? o.recete?.mutabakat;
     if (mutabakat && !mutabakat.tutuyor) return { etiket: "Fark var", ton: "kirmizi", hazir: false };
     // Sunucu tek hatalı satırda dosyanın tamamını reddeder (satış geçmişi, liste fiyatları, stokta kalan, satın alma): hazır sayılmaz.
     if (o.fiyat && o.fiyat.engelleyen > 0) return { etiket: `${o.fiyat.engelleyen} sorunlu satır`, ton: "kirmizi", hazir: false };
@@ -406,7 +407,7 @@ export default function SmmDosyaYukle() {
     }
     if (s.t.yukleme?.tip === "smm_recete") {
       const r = await receteYukle({ dosya: s.dosya, onay, sorunluOnay: sorunluOnaylari[s.id] === true });
-      return { durum: "yuklendi", metin: `${r.urun_sayisi} ürün, ${r.satir_sayisi} satır`, ozet: null };
+      return { durum: "yuklendi", metin: `${r.urun_sayisi} ürün, ${r.satir_sayisi} satır`, ozet: receteOzeti(r) };
     }
     const v = await veriYukle({
       kaynak: s.t.yukleme?.kaynak ?? "",

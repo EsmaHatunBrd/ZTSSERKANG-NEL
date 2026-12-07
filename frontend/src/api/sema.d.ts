@@ -7905,6 +7905,7 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
         };
         /** SmmAsamaGiris */
         SmmAsamaGiris: {

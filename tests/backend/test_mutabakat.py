@@ -1,8 +1,10 @@
 """Risksiz yükleme, kural 4: mutabakat (dosyadaki toplam = yazılacak + atlananlar). Dosyalar bellekte üretilen uydurma küçük kitaplardır;
 beklenen rakamlar elle hesaplanmıştır."""
 from decimal import Decimal as D_
+from io import BytesIO
 
 import pytest
+from openpyxl import Workbook
 
 from backend.servisler import mutabakat as mb
 from backend.servisler.hatalar import DogrulamaHatasi
@@ -10,7 +12,9 @@ from tests.backend.test_api import istemci  # noqa: F401  (fixture)
 from tests.backend.test_smm_canias_raporlari import (DETAY, EKIM, EYLUL, _onizle, _stok, _tur, _yukle, alim_detay, alim_ozet, satis_raporu,
                                                      stok_detay, stok_ozet)
 from tests.backend.test_smm_veri import _ekim
-from tests.backend.test_yukleme_guvenligi_smm import _iade, _sayim
+from tests.backend.test_smm_recete import BASLIK as TBL_BASLIK
+from tests.backend.test_urun_agaci_finallist import finallist
+from tests.backend.test_yukleme_guvenligi_smm import _iade, _mizan, _sayim
 
 
 # ---------------------------------------------------------------- çekirdek
@@ -183,3 +187,88 @@ def test_sablon_sayim_mutabakati_miktarla(istemci):  # noqa: F811
     assert mu["birim"] == "miktar" and mu["tutuyor"] is True
     assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"]), D_(mu["yazilacak"]["toplam"])) == (4, 72, 30)
     assert _atlanan(mu) == {"okunamadi": (1, D_("0")), "kodu_bos": (1, D_("42")), "miktari_bos": (1, D_("0"))}
+
+
+# ---------------------------------------------------------------- SMM mizanlar (Bakiye sütunu, TL)
+def test_gider_mizani_mutabakati_kapsam_disi_yinelenen_okunamayan(istemci):  # noqa: F811
+    did = _ekim(istemci)
+    mu = _m(istemci, did, "gider_mizan", _mizan([("710", 10), ("720", 2000), ("720.01", 5), ("730", 3000), ("720", 7), ("740", "x"), (None, 5015)]))
+    assert mu["birim"] == "TL" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (7, 10037)
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"], D_(mu["yazilacak"]["toplam"])) == (3, 3, 5010)   # 710 + 720 + 730
+    assert _atlanan(mu) == {"kapsam_disi": (1, D_("5")), "yinelenen": (1, D_("7")), "okunamadi": (1, D_("0")), "kodu_bos": (1, D_("5015"))}
+
+
+def test_stok_mizani_mutabakati_ve_yukleme_sonucunda(istemci):  # noqa: F811
+    did = _ekim(istemci)
+    dosya = _mizan([("150.01.001", 400), ("151.04.002", 150), ("320.01", 99)], sayfa="stok mizani")
+    mu = _m(istemci, did, "stok_mizan", dosya)
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"]), D_(mu["yazilacak"]["toplam"]), mu["tutuyor"]) == (3, 649, 550, True)
+    assert _atlanan(mu) == {"kapsam_disi": (1, D_("99"))}
+    r = _yukle(istemci, did, "stok_mizan", dosya)
+    assert r.status_code == 200, r.text
+    assert D_(r.json()["yukleme"]["mutabakat"]["yazilacak"]["toplam"]) == 550
+
+
+# ---------------------------------------------------------------- SMM reçete dökümü (TBLRESULT: miktar; FINALLIST: satır)
+def _tblresult(satirlar: list[list]) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "TBLRESULT"
+    ws.append(TBL_BASLIK)
+    for r in satirlar:
+        ws.append(r)
+    b = BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def _ts(kod, mal, miktar):   # tüketim satırı
+    return ["00", kod, "Ürün", 1, 2, mal, mal, miktar, "KG", 0, None]
+
+
+def _tb(kod):                # ürün başlık satırı
+    return [None, kod, "Ürün", 0, 0, None, None, 0, None, 0, 0]
+
+
+TBL = [_tb("01-1"), _ts("01-1", "HM-1", 0.5), _ts("01-1", "AMB-1", "abc"), _ts(None, "ETK-1", 3), _tb("02-1"), _ts("02-1", "01-1", 0.2)]
+BOZUK_SEVIYE = ["x?", "10-1", "HM-9", "Bozuk seviye", "00", 1, "KG", None, 1]
+
+
+def _recete(c, yol, dosya, **veri):
+    return c.post(f"/api/v1/smm/receteler/{yol}", files={"dosya": ("recete.xl" + "sx", dosya)}, data=veri)
+
+
+def test_tblresult_mutabakati_miktarla(istemci):  # noqa: F811
+    r = _recete(istemci, "onizle", _tblresult(TBL))
+    assert r.status_code == 200, r.text
+    mu = r.json()["mutabakat"]
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (4, D_("3.7"))   # iki ürün başlık satırı veri satırı değil
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"], D_(mu["yazilacak"]["toplam"])) == (2, 2, D_("0.7"))
+    assert _atlanan(mu) == {"kodu_bos": (1, D_("3")), "okunamadi": (1, D_("0"))}
+
+
+def test_finallist_mutabakati_satir_sayisiyla(istemci):  # noqa: F811
+    ekstra = [BOZUK_SEVIYE,                                                                        # seviye tanınmadı
+              ["03-1", "0 - 10.000.000", "03-1", "Biber 370 etiketli", "00", 1, "AD", None, 1],   # aynı ürünün ikinci açılımı
+              ["0*", "50-2", "ETK-1", "Etiket", "00", 1, "AD", None, 1],                           # onun alt satırı
+              ["Toplam", None, None, None, None, 5, None, None, None]]                             # kodu boş
+    r = _recete(istemci, "onizle", finallist(ekstra))
+    assert r.status_code == 200, r.text
+    mu = r.json()["mutabakat"]
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], mu["dosyada"]["toplam"]) == (9, None)   # 12 dolu satır - 3 ürün satırı
+    assert (mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"]) == (5, 3)
+    assert _atlanan(mu) == {"yinelenen": (2, None), "kodu_bos": (1, None), "okunamadi": (1, None)}
+
+
+def test_recete_okuyucusu_satiri_sessizce_elerse_yukleme_reddedilir(istemci, monkeypatch):  # noqa: F811
+    gercek = mb.Mutabakat.atla
+    monkeypatch.setattr(mb.Mutabakat, "atla",
+                        lambda self, neden, deger=None, satir=1: None if neden == "okunamadi" else gercek(self, neden, deger, satir))
+    for dosya in (_tblresult(TBL), finallist([BOZUK_SEVIYE])):
+        assert _recete(istemci, "onizle", dosya).json()["mutabakat"]["tutuyor"] is False
+        r = _recete(istemci, "yukle", dosya, onay="true", sorunlu_onay="true")
+        assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
+    assert istemci.get("/api/v1/smm/receteler").json()["kayitlar"] == []

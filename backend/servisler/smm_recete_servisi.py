@@ -11,6 +11,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from ..depo import modeller as m
+from . import mutabakat as mb
 from . import smm_excel_okuyucu as eo
 from . import urun_agaci_finallist as fl
 from . import yukleme_yedegi as yy
@@ -99,10 +100,16 @@ def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
     o = eo.oku(wb, TANIM, [])
     ozet = eo.Ozet(uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi())
     out = []
+    # mutabakat (kural 4): Tüketim Miktarı sütunu. Ham değer sütundan olduğu gibi, okuyucunun kararından bağımsız alınır.
+    mut = ozet.mutabakat = mb.Mutabakat("miktar")
+    ham_m = lambda r: sayi_cevir(o.hucre(r, "miktar"), "")[0]
+    for _, r in o.satirlar:
+        mut.ham(ham_m(r))
     for satir_no, r in o.satirlar:
         kod, mal = eo.kod_metni(o.hucre(r, "kod")), eo.kod_metni(o.hucre(r, "mal"))
-        if not kod or not mal:
-            continue   # ürün başlık satırı
+        if not kod or not mal:   # ürün başlık satırı (miktarı yok / 0). Kodu boş ama miktarı dolu satır rakamla görünür (doğrulanmalı).
+            mut.atla("kodu_bos" if ham_m(r) else "aciklama", ham_m(r))
+            continue
         ozet.okunan += 1
         sayilar, hatali = {}, False
         for ic in ("miktar", "fire", "satir_no", "tip"):
@@ -118,7 +125,9 @@ def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
             sayilar[ic] = v
         if hatali:
             ozet.atlanan += 1
+            mut.atla("okunamadi", ham_m(r))
             continue
+        mut.yaz(sayilar["miktar"])
         tip = sayilar.get("tip")
         alt = o.hucre(r, "alternatif")
         if isinstance(alt, (int, float)) and not isinstance(alt, bool) and float(alt).is_integer():
@@ -127,6 +136,7 @@ def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
                     "satir_no": int(sayilar.get("satir_no") or 0), "kalem_tipi": int(tip) if tip is not None else None,
                     "asama": asama_bul(kod), "malzeme_kod": mal, "malzeme_ad": _metin(o.hucre(r, "mal_ad")),
                     "miktar": sayilar["miktar"], "birim": _metin(o.hucre(r, "birim")), "fire_orani": (sayilar.get("fire") or SIFIR) / YUZ})
+    mut.kalem = len({x["ana_kod"] for x in out})
     return out, ozet
 
 
@@ -217,6 +227,7 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", 
     yeni, ozet, bicim = dosya_oku_bicimli(icerik)
     kismi = bicim == fl.BICIM
     sonuc = _onizle(s, yeni, kismi=kismi)
+    mb.denetle(ozet.mutabakat)   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     # satır yoksa 0 (red); yalnız elle korunan ürünler varsa 1 sayılır (red değil, kayıp onayı). Kısmi kapsamda kayıp olmaz: mevcut 0 sayılır.
     satir_kaybi_denetle(0 if kismi else sonuc["_eski_urun"], max(sonuc["_yeni_urun"], 1) if yeni else 0, onay, "ürün")
     sorunlu_onayi_denetle(ozet.sorunlu, sorunlu_onay)   # okunamayan satır varsa açık onay olmadan yazılmaz (409)

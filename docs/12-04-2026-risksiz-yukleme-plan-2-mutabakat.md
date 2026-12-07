@@ -1,6 +1,6 @@
 # Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
 
-Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a ve 2b uygulandı, 2c-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a, 2b ve 2c uygulandı, 2d-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
 
 ## Amaç
 
@@ -72,6 +72,18 @@ Her adım kendi testleriyle biter ve ayrı commit'lenir.
   satırlar (dönem dışı satış, mamul, kalemi olmayan kod, 'Genel Toplam') artık rakamla görünür.
 - Satış Raporu'nda okunan sütunlarının hepsi boş olan satırlar "veri içermeyen satır" sayılır; ekranda gösterilmez, denetime girer.
 
+**2c notları (07.12.2026):**
+
+- Gider mizanı ve stok mizanı Bakiye sütunuyla (TL) mutabakat verir. Önceden hiç sayılmayan satırlar rakamla görünür: kapsam dışı
+  hesaplar (gider mizanında alt hesaplar ve 3 haneli olmayanlar, stok mizanında 15 ile başlamayanlar), yinelenen hesap, hesap kodu
+  boş satır. "Dosyada" toplamı satırların düz toplamıdır; alt hesaplar ana hesabın içinde olduğu için mizanın genel toplamı değildir.
+- Canias ürün ağacı dökümü (TBLRESULT) Tüketim Miktarı toplamıyla mutabakat verir. Ürün başlık satırları veri satırı sayılmaz.
+  Ürün kodu ya da tüketim kodu boş olup miktarı dolu satır önceden sessizce başlık sayılıp geçiliyordu; artık "kodu boş" diye
+  rakamla görünür (yazılan veri değişmedi; bkz. açık soru 3).
+- Ürün ağacı raporu (BOMT05 / FINALLIST) yalnız satır sayısıyla mutabakat verir: miktarlar üst kalemin miktarına bölünerek yazıldığı
+  için sütun toplamı yazılanla karşılaştırılamaz. Aynı ürünün ikinci açılımı ve altındaki satırlar "yinelenen" kutusuna düşer.
+- Reçete yüklemesinde de açıklanamayan fark 422 `mutabakat_farki` ile reddedilir; yükleme sonucunda mutabakat "yazıldı" diye görünür.
+
 **Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
 SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).
 
@@ -89,7 +101,8 @@ Plan bu varsayımlarla ilerler; yanıt farklı gelirse yalnız ilgili okuyucu de
 
 1. Dönem dışı ve hizmet kodu (`H.`) satırlarının onay istenmeden atlanması doğru mu? Mutabakat bunları rakamla gösterecek.
 2. Alımlarda dosya toplamı `Toplam Net(TL)` + masraflar sütunlarından alınıyor. Canias'ta bakılan toplamla aynı mı?
-3. TBLRESULT'ta kodu boş, miktarı dolu satır ne yapılmalı? Bugün sorunlu satır sayılıyor.
+3. TBLRESULT'ta kodu boş, miktarı dolu satır ne yapılmalı? Bugün yazılmıyor ve onay da istenmiyor; yalnız mutabakatta "kodu boş"
+   diye rakamla görünüyor. Sorunlu satır sayılıp onaya bağlanmalı mı?
 4. Alımlar Detay'dan fiyat listesi üretilirken yalnız son alış seçiliyor; önceki alışlar "seçilmedi" diye gösterilecek. Uygun mu?
 
 ## Riskler

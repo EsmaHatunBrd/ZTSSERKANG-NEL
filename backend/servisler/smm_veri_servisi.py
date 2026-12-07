@@ -532,26 +532,37 @@ def _mizan_dosyasi(icerik: bytes, kaynak: str) -> tuple[list[dict], eo.Ozet]:
     t = TANIMLAR[kaynak]
     out, gorulen = [], set()
     okunan = 0
+    # mutabakat (kural 4): Bakiye sütunu, TL. Ham değer sütundan olduğu gibi alınır; alt hesaplar ana hesabın içinde olduğu için
+    # "dosyada" toplamı mizanın genel toplamı değildir, yalnız satırların toplamıdır (kapsam dışı satırlar ayrı gösterilir).
+    mut = ozet.mutabakat = mb.Mutabakat("TL")
+    ham_b = lambda r: sayi_cevir(o.hucre(r, "bakiye"), "")[0]
+    for _, r in o.satirlar:
+        mut.ham(ham_b(r))
     for satir_no, r in o.satirlar:
         h = eo.kod_metni(o.hucre(r, "hesap"))
         if kaynak == "gider_mizan":
             uygun = bool(h) and len(h) == 3 and h.isdigit()
         else:
             uygun = bool(h) and h[:2] == "15"
-        if not uygun:
-            continue   # başka hesaplar ve alt hesaplar okunmaz (sayılmaz)
+        if not uygun:   # başka hesaplar ve alt hesaplar okunmaz (okunan sayısına girmez); mutabakatta rakamla görünür
+            mut.atla("kapsam_disi" if h else ("kodu_bos" if ham_b(r) is not None else "aciklama"), ham_b(r))
+            continue
         okunan += 1
         ham = o.hucre(r, "bakiye")
         v, hata = sayi_cevir(ham, t.sutun("bakiye").gorunen)
         if hata or v is None:
             ozet.atlanan += 1
             ozet.sorun(satir_no, h, t.sutun("bakiye").gorunen, ham, (hata or "bakiye boş") + "; satır yazılmadı")
+            mut.atla("okunamadi", ham_b(r))
             continue
         if kaynak == "gider_mizan" and h in gorulen:
+            mut.atla("yinelenen", v)
             continue   # aynı hesap iki kez: ilk satır geçerli (önceki davranış)
         gorulen.add(h)
+        mut.yaz(v)
         out.append({"hesap": h, "ad": _metin(o.hucre(r, "ad")) if "ad" in o.sutun else None, "bakiye": v})
     ozet.okunan = okunan
+    mut.kalem = len(out)
     return out, ozet
 
 
