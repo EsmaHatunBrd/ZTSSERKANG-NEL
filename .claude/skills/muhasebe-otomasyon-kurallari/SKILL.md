@@ -27,3 +27,4 @@ description: Muhasebe otomasyonu projesinde orkestrator, arayuz ve backend ajanl
 - Hesaplamalar izlenebilir olmalı: her rakamın hangi kayıttan geldiği görülebilsin.
 - Silme ve geri alınamayan işlemlerde kullanıcıdan onay iste.
 - Hazır kaynaklar: `muhasebe-operasyonlari` ve `prompt-iyilestirici` skill'lerine başvur, içeriklerini kopyalama.
+
