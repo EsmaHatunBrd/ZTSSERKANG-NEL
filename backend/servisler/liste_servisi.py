@@ -284,9 +284,17 @@ def onizle(s: Session, satirlar: list[dict]) -> dict:
             degisen += 1
         else:
             ayni += 1
+    # mutabakat (kural 4): satır sayısı. Her satır ya hatalıdır ya yeni / değişen (yazılacak) ya da mevcutla aynıdır.
+    from . import mutabakat as mb
+    mut = mb.Mutabakat("satir")
+    for _ in satirlar:
+        mut.ham()
+    mut.atla("hatali", satir=len(hatali_no))
+    mut.atla("degismedi", satir=ayni)
+    mut.yaz(satir=yeni + degisen)
     oz = ozet(okunan=len(satirlar), yeni=yeni, degisen=degisen, ayni=ayni, atlanan=len(hatalar),
               sorunlu_satirlar=[sorunlu(h["satir_no"], None, None, None, h["mesaj"]) for h in hatalar],
-              uyarilar=["Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz."] if hatalar else [])
+              uyarilar=["Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz."] if hatalar else [], mutabakat=mut)
     return {"okunan": len(satirlar), "yeni": yeni, "degisen": degisen, "ayni": ayni, "hatalar": hatalar, "ozet": oz}
 
 

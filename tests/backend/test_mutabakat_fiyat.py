@@ -1,0 +1,157 @@
+"""Risksiz yükleme, kural 4 (Plan 2d): Fiyat Çalışması okuyucularında mutabakat. Dosyalar bellekte üretilen uydurma küçük kitaplardır;
+beklenen rakamlar elle hesaplanmıştır."""
+from decimal import Decimal as D_
+
+from sqlalchemy import select
+
+from backend.depo import modeller as m
+from backend.servisler import mutabakat as mb
+from tests.backend.test_api import _senaryo, istemci  # noqa: F401  (fixture)
+from tests.backend.test_canias_alim_stok_raporu import TUZ, URUN_A, URUN_B, _alim, _alimlar, _stok, _stoklar, _urunler
+from tests.backend.test_canias_alim_stok_raporu import _malzeme as _canias_malzeme
+from tests.backend.test_yukleme_guvenligi_fiyat import FL, SA, SD, UA, _gecerli, _kitap, _malzeme, _urun, _yolla
+
+
+def _mu(r):
+    assert r.status_code == 200, r.text
+    return r.json()["ozet"]["mutabakat"]
+
+
+def _atlanan(mu) -> dict:
+    return {a["neden"]: (a["satir"], None if a["toplam"] is None else D_(a["toplam"])) for a in mu["atlanan"]}
+
+
+def _satir(mu):
+    return mu["dosyada"]["satir"], mu["yazilacak"]["satir"], mu["yazilacak"]["kalem"]
+
+
+# ---------------------------------------------------------------- fiyat listesi (şablon / S.ALMA BF düzeni): satır sayısı
+FIYAT_LISTESI = [["M-1", 6], ["M-2", 5], ["M-3", 7], ["Y-9", 3], ["M-4", "abc"], [None, 99], ["M-1", 8], ["M-5", None]]
+
+
+def _fiyat_listesi_hazirla(c, oturum):
+    sid = _senaryo(c)
+    for kod, kaynak in (("M-1", "import"), ("M-2", "import"), ("M-3", "elle"), ("M-4", "import")):
+        _malzeme(c, oturum, sid, kod, "5", kaynak=kaynak)
+    return sid
+
+
+def test_fiyat_listesi_mutabakati_her_satir_bir_kutuda(istemci, oturum):  # noqa: F811
+    sid = _fiyat_listesi_hazirla(istemci, oturum)
+    icerik = _kitap(["Malzeme", "Fiyat"], FIYAT_LISTESI)
+    mu = _mu(_yolla(istemci, FL, icerik, senaryo=sid, gecerlilik_basi="2026-10-01"))
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True and mu["dosyada"]["toplam"] is None
+    assert _satir(mu) == (8, 1, 1)   # yalnız M-1 (son satırı: 8) yazılır
+    assert _atlanan(mu) == {"fiyati_yok": (1, None), "elle_korunan": (1, None), "degismedi": (1, None), "fiyati_bos": (1, None),
+                            "yinelenen": (1, None), "kodu_bos": (1, None), "okunamadi": (1, None)}
+    r = _yolla(istemci, FL + "/uygula", icerik, senaryo=sid, gecerlilik_basi="2026-10-01", neden="zam")
+    assert r.status_code == 200 and r.json()["kodlar"] == ["M-1"] and _gecerli(oturum, sid, "M-1") == D_(8)
+
+
+def test_fiyat_listesi_canias_alimlar_mutabakati_secilmeyen_satirlar(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _canias_malzeme(istemci, oturum, sid, "A-1", "5")
+    icerik = _alimlar([_alim("A-1", "01.06.2026", 10, 4, "TL"),      # önceki alış: seçilmedi
+                       _alim("A-1", "02.06.2026", 10, 6, "TL"),      # son alış: yazılır
+                       _alim("B-9", "02.06.2026", 5, 3, "TL"),       # kartı yok
+                       _alim("A-1", "02.06.2026", 0, 6, "TL"),       # miktarı sıfır
+                       _alim("A-1", "02.06.2026", 5, 0, "TL"),       # fiyatı sıfır
+                       _alim("A-1", "x", 5, 6, "TL")])               # tarihi okunamadı
+    mu = _mu(_yolla(istemci, FL, icerik, senaryo=sid, gecerlilik_basi="2026-10-01"))
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True and _satir(mu) == (6, 1, 1)
+    assert _atlanan(mu) == {"kart_yok": (1, None), "secilmedi": (1, None), "sifir_fiyat": (1, None), "sifir_miktar": (1, None),
+                            "okunamadi": (1, None)}
+
+
+# ---------------------------------------------------------------- satın alma (Veri Aktar): satır sayısı
+def test_satin_alma_mutabakati_bozuk_kodun_diger_satiri_da_yazilmaz(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    icerik = _kitap(["Malzeme", "Açıklama", "Para Birimi", "Fiyat"],
+                    [["Y-1", "Tuz", "TL", 4], ["Y-2", "Şeker", "TL", "abc"], ["Y-2", "Şeker", "TL", 5], [None, "Ara toplam", None, 9],
+                     ["Y-1", "Tuz", "TL", 4.5]])
+    mu = _mu(_yolla(istemci, SA + "/onizle", icerik, senaryo=sid))
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True and _satir(mu) == (5, 1, 1)
+    # Y-2'nin bozuk satırı + aynı kodun okunabilen satırı (kod listeden çıkar): 2 satır okunamadı
+    assert _atlanan(mu) == {"yinelenen": (1, None), "kodu_bos": (1, None), "okunamadi": (2, None)}
+
+
+# ---------------------------------------------------------------- üretim adetleri: Hedef Üretim toplamı
+URETIM_BASLIK = ["Ürün Kodu", "Ürün Adı", "Hedef Vardiyalık Üretim"]
+URETIM = [["U-1", "A", 90], ["U-2", "B", 50], ["U-3", "C", "#DIV/0!"], [None, "Toplam", 140], ["U-2", "B", 60]]
+
+
+def test_uretim_adetleri_mutabakati_miktarla(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    assert _yolla(istemci, UA + "/uygula", _kitap(URETIM_BASLIK, [["U-1", "A", 90]]), senaryo=sid, neden="ilk").status_code == 200
+    mu = _mu(_yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK, URETIM), senaryo=sid))
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (5, 340)
+    assert (*_satir(mu)[1:], D_(mu["yazilacak"]["toplam"])) == (1, 1, 50)   # U-2'nin ilk satırı
+    assert _atlanan(mu) == {"degismedi": (1, D_(90)), "yinelenen": (1, D_(60)), "kodu_bos": (1, D_(140)), "okunamadi": (1, D_(0))}
+
+
+# ---------------------------------------------------------------- stokta kalan: şablon (satır) ve Canias Stok Raporu Detay (miktar)
+def test_stokta_kalan_sablon_mutabakati(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _urun(istemci, "S-1")
+    icerik = _kitap(["Ürün Kodu", "Stok Adedi", "Birim Maliyet"], [["S-1", 10, 5], ["X-9", 1, 1]])
+    mu = _mu(_yolla(istemci, SD + "/onizle", icerik, senaryo=sid))
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True and _satir(mu) == (2, 1, 1)
+    assert _atlanan(mu) == {"hatali": (1, None)}   # ürün bulunamadı
+
+
+def test_stokta_kalan_canias_stok_detay_mutabakati(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _urunler(istemci, URUN_A, URUN_B)
+    icerik = _stoklar([_stok(URUN_A, "D01", 1000, 17.73), _stok(URUN_A, "D02", 500, 20), _stok(URUN_A, "D03", -10, 25),
+                       _stok(URUN_B, "D01", 0, None), _stok(TUZ, "D01", 300, 4, birim="KG"), _stok("PLT.00004", "D09", 10, 15)])
+    mu = _mu(_yolla(istemci, SD + "/onizle", icerik, ad="Stok Raporu Detay.xl" + "sx", senaryo=sid))
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (6, 1800)
+    assert (*_satir(mu)[1:], D_(mu["yazilacak"]["toplam"])) == (3, 1, 1490)   # üç depo satırı tek ürüne toplanır
+    assert _atlanan(mu) == {"kart_yok": (2, D_(310)), "sifir_miktar": (1, D_(0))}
+
+
+# ---------------------------------------------------------------- satış geçmişi: adet toplamı
+def test_satis_gecmisi_mutabakati_hatali_ve_zaten_kayitli(istemci, oturum):  # noqa: F811
+    _urun(istemci, "S-1")
+    b = ["Ürün Kodu", "Müşteri", "Fatura Tarihi", "Birim Fiyat", "Döviz", "Miktar"]
+    iyi = ["S-1", "Test Market", "15.06.2025", "35,40", "TL", 100]
+    mu = _mu(_yolla(istemci, "satis-gecmisi/onizle", _kitap(b, [iyi, ["X-9", "Test Market", "15.06.2025", "1", "TL", 5]])))
+    assert mu["birim"] == "miktar" and mu["tutuyor"] is True
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"]), mu["yazilacak"]["satir"], D_(mu["yazilacak"]["toplam"])) == (2, 105, 1, 100)
+    assert _atlanan(mu) == {"hatali": (1, D_(5))}   # ürün bulunamadı
+    assert _yolla(istemci, "satis-gecmisi/yukle", _kitap(b, [iyi])).status_code == 200
+    mu = _mu(_yolla(istemci, "satis-gecmisi/onizle", _kitap(b, [iyi])))
+    assert mu["tutuyor"] is True and mu["yazilacak"]["satir"] == 0 and _atlanan(mu) == {"zaten_kayitli": (1, D_(100))}
+
+
+# ---------------------------------------------------------------- liste fiyatları: satır sayısı
+def test_liste_fiyatlari_mutabakati(istemci, oturum):  # noqa: F811
+    _urun(istemci, "B-1", ad="Berrak Turşu 370 ml")
+    b = ["Ürün Kodu", "Yıl", "Liste Fiyatı"]
+    assert _yolla(istemci, "liste-fiyatlari/yukle", _kitap(b, [["B-1", 2025, "49,90"], ["B-1", 2022, "30"]])).status_code == 200
+    icerik = _kitap(b, [["B-1", 2025, "54,90"], ["B-1", 2024, "39,90"], ["B-1", 2022, "30"], ["B-1", 2023, "x"]])
+    mu = _mu(_yolla(istemci, "liste-fiyatlari/onizle", icerik))
+    assert mu["birim"] == "satir" and mu["tutuyor"] is True and mu["dosyada"]["satir"] == 4 and mu["yazilacak"]["satir"] == 2
+    assert _atlanan(mu) == {"degismedi": (1, None), "hatali": (1, None)}
+
+
+# ---------------------------------------------------------------- sessiz eleme: fark görünür, yazan istek reddedilir
+def test_fiyat_okuyucusu_satiri_sessizce_elerse_yukleme_reddedilir(istemci, oturum, monkeypatch):  # noqa: F811
+    sid = _fiyat_listesi_hazirla(istemci, oturum)
+    assert _yolla(istemci, UA + "/uygula", _kitap(URETIM_BASLIK, [["U-1", "A", 90]]), senaryo=sid, neden="ilk").status_code == 200
+    gercek = mb.Mutabakat.atla
+    monkeypatch.setattr(mb.Mutabakat, "atla",
+                        lambda self, neden, deger=None, satir=1: None if neden == "okunamadi" else gercek(self, neden, deger, satir))
+    fiyat = _kitap(["Malzeme", "Fiyat"], FIYAT_LISTESI)
+    mu = _mu(_yolla(istemci, FL, fiyat, senaryo=sid, gecerlilik_basi="2026-10-01"))
+    assert mu["tutuyor"] is False and mu["fark"]["satir"] == 1
+    r = _yolla(istemci, FL + "/uygula", fiyat, senaryo=sid, gecerlilik_basi="2026-10-01", neden="zam")
+    assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
+    assert _gecerli(oturum, sid, "M-1") == D_(5)   # hiçbir şey yazılmadı
+    uretim = _kitap(URETIM_BASLIK, URETIM)
+    assert _mu(_yolla(istemci, UA + "/onizle", uretim, senaryo=sid))["tutuyor"] is False
+    r = _yolla(istemci, UA + "/uygula", uretim, senaryo=sid, neden="rev", sorunlu_onay="true")
+    assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
+    assert {k.urun_kodu for k in oturum.scalars(select(m.UretimKapasitesi).where(m.UretimKapasitesi.senaryo_id == sid))} == {"U-1"}

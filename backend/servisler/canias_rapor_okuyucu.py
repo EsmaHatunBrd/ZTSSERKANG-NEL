@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from . import mutabakat as mb
 from .excel_ortak import baslik_anahtari, sayi_cevir
 from .hatalar import DogrulamaHatasi
 
@@ -148,6 +149,10 @@ def _hucre(r, i):
     return r[i] if i is not None and i < len(r) else None
 
 
+def _bos_satir(r) -> bool:
+    return all(v is None or (isinstance(v, str) and not v.strip()) for v in r)
+
+
 def _tr_tarih(t: date) -> str:
     return t.strftime("%d.%m.%Y")
 
@@ -183,10 +188,17 @@ def alimlar_oku(rapor: Rapor) -> dict:
     okunan = sifir_fiyat = sifir_miktar = 0
     adaylar: dict[str, list[dict]] = {}
     tarihler: list[date] = []
+    # mutabakat (kural 4): satır sayısı (fiyat toplanmaz). Tamamen boş satır sayılmaz; kutular döngüden sonra sayaçlardan doldurulur.
+    mut = mb.Mutabakat("satir")
+    kodsuz = 0
     for no, r in enumerate(rapor.ws.iter_rows(min_row=rapor.baslik_satiri + 1, values_only=True), start=rapor.baslik_satiri + 1):
         r = r or ()
+        if _bos_satir(r):
+            continue
+        mut.ham()
         kod = kod_metni(_hucre(r, c["kod"]))
         if kod is None:
+            kodsuz += 1
             continue
         okunan += 1
         tip = str(_hucre(r, c.get("tip")) or "").strip() or "(boş)"
@@ -213,10 +225,15 @@ def alimlar_oku(rapor: Rapor) -> dict:
         tarihler.append(t)
         adaylar.setdefault(kod, []).append({"satir": no, "tarih": t, "fiyat": fiyat, "miktar": miktar, "para": para})
 
+    mut.atla("kodu_bos", satir=kodsuz)
+    mut.atla("okunamadi", satir=len(sorunlu))   # her sorunlu kayıt tam bir satırdır
+    mut.atla("sifir_fiyat", satir=sifir_fiyat)
+    mut.atla("sifir_miktar", satir=sifir_miktar)
     fiyatlar, farkli_para, uyarilar = {}, [], []
     for kod, satirlar in adaylar.items():
         son = max(x["tarih"] for x in satirlar)
         gun = [x for x in satirlar if x["tarih"] == son]
+        mut.atla("secilmedi", satir=len(satirlar) - len(gun))
         paralar = {x["para"] for x in gun}
         if len(gun) == 1:
             x = gun[0]
@@ -250,7 +267,8 @@ def alimlar_oku(rapor: Rapor) -> dict:
         notlar.append(f"Belge tarihleri {_tr_tarih(araligi[0])} – {_tr_tarih(araligi[1])}. Fiyatlar ekranda seçilen geçerlilik tarihiyle "
                       "yazılır; belge tarihi bilgi içindir.")
     return {"fiyatlar": fiyatlar, "sorunlu": sorunlu, "okunan": okunan, "tipler": dict(tipler), "sifir_fiyat": sifir_fiyat,
-            "sifir_miktar": sifir_miktar, "farkli_para": farkli_para, "tarih_araligi": araligi, "uyarilar": uyarilar, "notlar": notlar}
+            "sifir_miktar": sifir_miktar, "farkli_para": farkli_para, "tarih_araligi": araligi, "uyarilar": uyarilar, "notlar": notlar,
+            "mutabakat": mut}
 
 
 # ---------------------------------------------------------------- Stok Raporu Detay -> ürün başına adet ve birim maliyet
@@ -264,15 +282,23 @@ def stok_oku(rapor: Rapor) -> dict:
     urunler: dict[str, dict] = {}
     depolar: Counter = Counter()
     okunan = 0
+    # mutabakat (kural 4): Toplam Stok sütunu, sütundan olduğu gibi (okunamayan hücre 0). Kod bazında dağıtımı çağıran yapar.
+    mut = mb.Mutabakat("miktar")
+    ham_m = lambda r: _sayi_cevir(_hucre(r, c["miktar"]), "")[0] or Decimal(0)
     for no, r in enumerate(rapor.ws.iter_rows(min_row=rapor.baslik_satiri + 1, values_only=True), start=rapor.baslik_satiri + 1):
         r = r or ()
+        if _bos_satir(r):
+            continue
+        mut.ham(ham_m(r))
         kod = kod_metni(_hucre(r, c["kod"]))
         if kod is None:
+            mut.atla("kodu_bos", ham_m(r))
             continue
         okunan += 1
-        u = urunler.setdefault(kod, {"satir": no, "satirlar": 0, "adet": Decimal(0), "_pay": Decimal(0), "_payda": Decimal(0),
+        u = urunler.setdefault(kod, {"satir": no, "satirlar": 0, "adet": Decimal(0), "_pay": Decimal(0), "_payda": Decimal(0), "ham": Decimal(0),
                                      "eksi_satir": 0, "birimler": set(), "paralar": set(), "depolar": set(), "hatalar": []})
         u["satirlar"] += 1
+        u["ham"] += ham_m(r)
         depo = kod_metni(_hucre(r, c.get("depo")))
         if depo:
             depolar[depo] += 1
@@ -299,4 +325,4 @@ def stok_oku(rapor: Rapor) -> dict:
     for u in urunler.values():
         pay, payda = u.pop("_pay"), u.pop("_payda")
         u["birim_maliyet"] = _ortalama(pay, payda) if payda > 0 else None
-    return {"urunler": urunler, "okunan": okunan, "depolar": depolar}
+    return {"urunler": urunler, "okunan": okunan, "depolar": depolar, "mutabakat": mut}

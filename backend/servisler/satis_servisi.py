@@ -213,8 +213,27 @@ def onizle(s: Session, satirlar: list[dict]) -> dict:
     # Canias raporunda ürün kartı olmayan ve eksi miktarlı (iade) satırlar hata değil, atlanır: "Atlanan" sayısına girer
     canias_atlanan = sum(1 for r in satirlar if r.get("kaynak") == "canias"
                          and (r.get("iade") or (r.get("urun_kodu") or "").strip() in urunsuz_kodlar))
+    # mutabakat (kural 4): Adet / Miktar toplamı (okunamayan adet 0). Her satır tek kutuda: kartı yok / eksi miktar (yalnız Canias),
+    # hatalı, zaten kayıtlı ya da eklenecek. Sıra `_ayikla` ile aynıdır.
+    from . import mutabakat as mb
+    mut = mb.Mutabakat("miktar")
+    hatali_no = {h["satir_no"] for h in hatalar}
+    kayitli_id = {id(x[0]) for x in kayitli}
+    for r in satirlar:
+        adet = r.get("adet") or Decimal(0)
+        mut.ham(adet)
+        if r.get("kaynak") == "canias" and (r.get("urun_kodu") or "").strip() in urunsuz_kodlar:
+            mut.atla("kart_yok", adet)
+        elif r.get("kaynak") == "canias" and r.get("iade"):
+            mut.atla("eksi_miktar", adet)
+        elif r["satir_no"] in hatali_no:
+            mut.atla("hatali", adet)
+        elif id(r) in kayitli_id:
+            mut.atla("zaten_kayitli", adet)
+        else:
+            mut.yaz(adet)
     oz = ozet(okunan=len(satirlar), yeni=len(eklenecek), ayni=len(kayitli), atlanan=len(kayitli) + len(hatalar) + canias_atlanan,
-              sorunlu_satirlar=[sorunlu(h["satir_no"], None, None, None, h["mesaj"]) for h in hatalar], uyarilar=uyarilar)
+              sorunlu_satirlar=[sorunlu(h["satir_no"], None, None, None, h["mesaj"]) for h in hatalar], uyarilar=uyarilar, mutabakat=mut)
     cikis = {"okunan": len(satirlar), "eklenecek": len(eklenecek), "kayitli": len(kayitli), "hatalar": hatalar, "ozet": oz}
     if belge_tipleri:   # yalnız Canias raporunda
         cikis["belge_tipleri"] = belge_tipleri

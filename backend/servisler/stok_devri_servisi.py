@@ -347,11 +347,20 @@ def aktarim_onizle(s: Session, sen: m.Senaryo, dosya_yolu) -> dict:
     sayac = {d: sum(1 for r in out if r["durum"] == d) for d in ("yeni", "degisen", "ayni")}
     if not out and not hatalar:
         raise DogrulamaHatasi("Dosyada okunabilen stok satırı yok; mevcut veri değiştirilmedi.", kod="bos_dosya")
+    # mutabakat (kural 4): satır sayısı. Şablonda her dolu satır ya geçerlidir ya da hatalıdır (tek hatada hiçbir satır yazılmaz).
+    from . import mutabakat as mb
+    mut = mb.Mutabakat("satir")
+    for _ in range(len(out) + len(hatalar)):
+        mut.ham()
+    mut.atla("hatali", satir=len(hatalar))
+    mut.atla("degismedi", satir=sayac["ayni"])
+    mut.yaz(satir=sayac["yeni"] + sayac["degisen"])
+    mut.kalem = sayac["yeni"] + sayac["degisen"]
     oz = ozet(okunan=len(out) + len(hatalar), yeni=sayac["yeni"], degisen=sayac["degisen"], ayni=sayac["ayni"], atlanan=len(hatalar),
               sorunlu_satirlar=[{"satir": h["satir_no"], "kod": h["mesaj"].split(":", 1)[0] if ":" in h["mesaj"] else None, "alan": None,
                                  "deger": None, "neden": h["mesaj"]} for h in hatalar],
-              uyarilar=["Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz."] if hatalar else [])
-    return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz}
+              uyarilar=["Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz."] if hatalar else [], mutabakat=mut)
+    return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz, "_mutabakat": mut}
 
 
 def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
@@ -368,6 +377,7 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
         raise DogrulamaHatasi("Bu dosya Canias 'Alımlar Detay' raporu; stokta kalan için Canias 'Stok Raporu Detay' raporunu yükleyin.",
                               kod="yanlis_rapor")
     oku = cr.stok_oku(rapor)
+    mut = oku["mutabakat"]   # ham toplam ve kodu boş satırlar okuyucuda; kod bazında dağıtım aşağıda
     urunler = {u.kod: u for u in s.scalars(select(m.Urun).where(m.Urun.kod.in_(list(oku["urunler"]))))} if oku["urunler"] else {}
     mevcut = kayitlar(s, sen.id)
     out, hatalar, atlanan_urun = [], [], []
@@ -378,6 +388,7 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
         u = urunler.get(kod)
         if u is None:
             kartsiz_kod += 1; kartsiz_satir += x["satirlar"]
+            mut.atla("kart_yok", x["ham"], x["satirlar"])
             continue
         eksi_satir += x["eksi_satir"]
         depolar |= x["depolar"]
@@ -398,11 +409,17 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
             except DogrulamaHatasi as e:
                 sorun.append(e.mesaj if x["birim_maliyet"] is not None else "stok var ama 'Rapor PB.' boş; birim maliyet bulunamadı")
         if sorun:
-            atlanan_urun.append(f"{kod}: {'; '.join(sorun)}"[:300]); continue
+            atlanan_urun.append(f"{kod}: {'; '.join(sorun)}"[:300])
+            mut.atla("urun_atlandi", x["ham"], x["satirlar"]); continue
         if k is None and yeni["adet"] == 0:   # stoku olmayan ürüne boş kayıt açılmaz (etkisi yok)
-            sifir_adet += 1; continue
+            sifir_adet += 1
+            mut.atla("sifir_miktar", x["ham"], x["satirlar"]); continue
         eski = {a: getattr(k, a) for a in ALANLAR} if k is not None else None
         durum = "yeni" if k is None else ("ayni" if eski == yeni else "degisen")
+        if durum == "ayni":
+            mut.atla("degismedi", x["ham"], x["satirlar"])
+        else:
+            mut.yaz(yeni["adet"], x["satirlar"])
         out.append({"satir_no": x["satir"], "urun_kodu": kod, "ad": u.ad, **decimal_str(yeni), "durum": durum,
                     "eski": decimal_str(eski) if durum == "degisen" else None, "_urun": u, "_degerler": yeni})
     hatalar.sort(key=lambda h: h["satir_no"])
@@ -427,15 +444,16 @@ def _canias_onizle(s: Session, sen: m.Senaryo, rapor) -> dict:
     if hatalar:
         uyarilar.append("Hatalı satırlar düzeltilmeden hiçbir satır yazılmaz.")
     sayac = {d: sum(1 for r in out if r["durum"] == d) for d in ("yeni", "degisen", "ayni")}
+    mut.kalem = sayac["yeni"] + sayac["degisen"]
     oz = ozet(okunan=oku["okunan"], yeni=sayac["yeni"], degisen=sayac["degisen"], ayni=sayac["ayni"], atlanan=kartsiz_satir + len(hatalar) + len(atlanan_urun),
               sorunlu_satirlar=[{"satir": h["satir_no"], "kod": h["mesaj"].split(":", 1)[0], "alan": None, "deger": None, "neden": h["mesaj"]}
                                 for h in hatalar],
-              uyarilar=uyarilar)
+              uyarilar=uyarilar, mutabakat=mut)
     sutunlar = {"urun_kodu": "Malzeme", "stok_adet": "Toplam Stok (depolar toplamı)", "stok_birim_maliyet": "Rapor PB. (ağırlıklı ortalama)",
                 "enflasyon": None, "uretim_adedi": None}
     canias = {"rapor": "Stok Raporu Detay", "notlar": notlar, "kartsiz_kod": kartsiz_kod, "kartsiz_satir": kartsiz_satir,
               "eksi_depo_satiri": eksi_satir, "depo_sayisi": len(depolar)}
-    return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz, "canias": canias}
+    return {"sutunlar": sutunlar, "satirlar": out, "hatalar": hatalar, **sayac, "ozet": oz, "canias": canias, "_mutabakat": mut}
 
 
 def aktarim_uygula(s: Session, sen: m.Senaryo, dosya_yolu, neden: str, kullanici: str = "sistem", onay: bool = False,
@@ -447,6 +465,8 @@ def aktarim_uygula(s: Session, sen: m.Senaryo, dosya_yolu, neden: str, kullanici
     kilit_denetle(sen)
     neden = _neden(neden)
     on = aktarim_onizle(s, sen, dosya_yolu)
+    from . import mutabakat as mb
+    mb.denetle(on["_mutabakat"])   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     if on["hatalar"]:
         raise DogrulamaHatasi(hatali_satirlar_mesaji(on["hatalar"], "yazılmadı"), {"hatalar": on["hatalar"]})
     yazilacak = [r for r in on["satirlar"] if r["durum"] != "ayni"]

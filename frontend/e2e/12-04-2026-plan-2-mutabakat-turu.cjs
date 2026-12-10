@@ -134,6 +134,24 @@ const duz = (s) => s.replace(/\s+/g, " ");
     return cikti.join(" || ");
   });
 
+  await adim("Fiyat Çalışması dosyaları (üretim adetleri, satın alma düzeni): mutabakat satırı görünür", async () => {
+    await dugme("Listeyi temizle").click();
+    await sayfa.locator('input[type="file"]').first().setInputFiles([dosya("uretim-adetleri-mutabakat"), dosya("satin-alma-mutabakat")]);
+    await sayfa.getByLabel("Değişiklik nedeni", { exact: true }).fill("mutabakat denemesi"); // neden yazılmadan önizleme istenmez
+    const u = satir("uretim-adetleri-mutabakat").getByRole("group", { name: "Mutabakat" });
+    await u.waitFor({ timeout: 40000 });
+    const uretim = duz(await u.innerText());
+    for (const b of ["Dosyada 5 satır · 340", "yazılacak 2 kalem (2 satır) · 140 (miktar toplamı)", "1 satır yinelenen (60)", "(140)", "1 satır okunamadı"])
+      if (!uretim.includes(b)) throw new Error(`üretim: '${b}' yok: ${uretim}`);
+    const s = satir("satin-alma-mutabakat").getByRole("group", { name: "Mutabakat" });
+    await s.waitFor({ timeout: 40000 });
+    const satinAlma = duz(await s.innerText());
+    for (const b of ["Dosyada 5 satır", "yazılacak 1 kalem (1 satır)", "1 satır yinelenen", "1 satır kodu boş", "2 satır okunamadı"]) if (!satinAlma.includes(b)) throw new Error(`satın alma: '${b}' yok: ${satinAlma}`);
+    if ((await sayfa.getByText("Fark var", { exact: true }).count()) > 0) throw new Error("'Fark var' çıkmış");
+    await goruntu("5-fiyat-calismasi-mutabakat");
+    return `${uretim} || ${satinAlma}`;
+  });
+
   await tarayici.close();
   const gecen = sonuc.filter((s) => s.tamam).length;
   console.log(`\n${gecen} / ${sonuc.length} adım geçti`);

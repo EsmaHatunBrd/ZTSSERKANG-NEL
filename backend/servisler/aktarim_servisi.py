@@ -165,15 +165,25 @@ def uretim_oku(wb) -> dict:
     sayisal = kapasite_servisi.SAYISAL_ALANLAR
     hucre = lambda r, a: (r[e.sutun[a]] if a in e.sutun and e.sutun[a] < len(r) else None)
     satirlar, sorunlu, okunan = [], [], 0
+    # mutabakat (kural 4): Hedef Üretim sütunu, sütundan olduğu gibi (okunamayan hücre 0). Tamamen boş satır sayılmaz.
+    from . import mutabakat as mb
+    mut = mb.Mutabakat("miktar")
+    ham_h = lambda r: _uretim_sayisi(hucre(r, "hedef_uretim"), "")[0] or SIFIR
     for no, r in enumerate(hepsi[e.satir:], start=e.satir + 1):
         r = list(r or ())
+        if all(v is None or (isinstance(v, str) and not v.strip()) for v in r):
+            continue
+        mut.ham(ham_h(r))
         sayilar = [hucre(r, a) for a in sayisal]
         if no == e.satir + 1 and all(v is None or (isinstance(v, str) and (v.strip().startswith("(") or not v.strip())) for v in sayilar):
+            mut.atla("aciklama", ham_h(r))
             continue   # birim satırı
         kod = hucre(r, "urun_kodu")
         if kod is None or not str(kod).strip():
+            mut.atla("kodu_bos", ham_h(r))
             continue
         if baslik_tekrari_mi(r, hepsi[e.satir - 1], e.sutun):
+            mut.atla("aciklama", ham_h(r))
             continue   # çok sayfalı dökümde araya giren başlık satırı
         kod = str(kod).strip()
         okunan += 1
@@ -186,7 +196,9 @@ def uretim_oku(wb) -> dict:
             satir[a] = d
         if not hatali:
             satirlar.append(satir)
-    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "uyarilar": konum_notlari}
+        else:
+            mut.atla("okunamadi", ham_h(r))
+    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "uyarilar": konum_notlari, "mutabakat": mut}
 
 
 def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
@@ -201,11 +213,13 @@ def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
     out = {"yeni": [], "degisen": [], "ayni": 0, "uyarilar": list(okunan["uyarilar"]), "_yazilacak": [], "_sorunlu": okunan["sorunlu"]}
     gorulen: set[str] = set()
     tekrar = 0
+    mut = okunan["mutabakat"]
     for r in satirlar:
         kod = r["urun_kodu"]
         if kod in gorulen:
             out["uyarilar"].append(f"Üretim Adetleri: ürün kodu {kod} birden fazla satırda; ilk satır korundu")
             tekrar += 1
+            mut.atla("yinelenen", r["hedef_uretim"])
             continue
         gorulen.add(kod)
         alanlar = {a: r[a] for a in kapasite_servisi.SAYISAL_ALANLAR}
@@ -213,6 +227,7 @@ def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
         if k is None:
             out["yeni"].append({"urun_kodu": kod, "urun_ad": r["urun_ad"], "alanlar": {a: str(v) for a, v in alanlar.items()}})
             out["_yazilacak"].append(r)
+            mut.yaz(r["hedef_uretim"])
             continue
         farklar = [{"urun_kodu": kod, "alan": a, "eski": str(getattr(k, a)), "yeni": str(v)} for a, v in alanlar.items() if getattr(k, a) != v]
         if r["urun_ad"] and r["urun_ad"] != k.urun_ad:
@@ -220,11 +235,15 @@ def uretim_onizle(s: Session, senaryo_id: int, dosya_yolu: Path) -> dict:
         if farklar:
             out["degisen"] += farklar
             out["_yazilacak"].append(r)
+            mut.yaz(r["hedef_uretim"])
         else:
             out["ayni"] += 1
+            mut.atla("degismedi", r["hedef_uretim"])
+    mut.kalem = len(out["_yazilacak"])
+    out["_mutabakat"] = mut
     degisen_urun = len({d["urun_kodu"] for d in out["degisen"]})
     out["ozet"] = ozet(okunan=okunan["okunan"], yeni=len(out["yeni"]), degisen=degisen_urun, ayni=out["ayni"],
-                       atlanan=tekrar + len(okunan["sorunlu"]), sorunlu_satirlar=okunan["sorunlu"], uyarilar=out["uyarilar"])
+                       atlanan=tekrar + len(okunan["sorunlu"]), sorunlu_satirlar=okunan["sorunlu"], uyarilar=out["uyarilar"], mutabakat=mut)
     return out
 
 
@@ -236,6 +255,8 @@ def uretim_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, neden: str, kul
     from .yukleme_guvenligi import kapasite_icerik
     neden = _neden_kontrol(neden)
     on = uretim_onizle(s, senaryo_id, dosya_yolu)
+    from . import mutabakat as mb
+    mb.denetle(on["_mutabakat"])   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     sorunlu_onayi_denetle(on["_sorunlu"], sorunlu_onay)
     if on["_sorunlu"]:
         s.add(m.DegisiklikKaydi(tablo="uretim_adetleri", kayit_id=0, islem="toplu_yukle", eski=None, kullanici=kullanici,
@@ -293,6 +314,10 @@ def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
                        "revize": str(r)} for kod, r in revize.items() if kod in malzemeler],
            "revize_sayisi": 0}
     out["revize_sayisi"] = len(out["revize"])
+    # mutabakat (kural 4): satır sayısı. Okuyucu boş kodlu, okunamayan ve yinelenen satırları saydı; burada okunan kodlar dağıtılır.
+    # Bir satırı okunamayan kodun diğer satırları da yazılmaz (kod listeden çıkar): onlar da "okunamadı" sayılır.
+    mut = okunan["mutabakat"]
+    mut.atla("okunamadi", satir=len({x["kod"] for x in okunan["satirlar"]} & set(hatali)))
     for kod, mz in malzemeler.items():
         kart = kartlar.get(kod)
         degisti = False
@@ -314,6 +339,11 @@ def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
                                              "eski_para": mevcut.para_birimi}); degisti = True
         if not degisti:
             out["ayni"] += 1
+            mut.atla("degismedi")
+        else:
+            mut.yaz()
+    mut.kalem = mut.yaz_satir
+    out["_mutabakat"] = mut
     esikler = fiyat_esikleri(s, senaryo_id, gecerlilik_basi or date.today())
     uyarilar = list(okunan["uyarilar"])
     for f in out["fiyat_degisen"]:
@@ -328,7 +358,7 @@ def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
     degisen = len({x["kod"] for x in out["kart_farki"]} | {x["kod"] for x in out["fiyat_degisen"]} | {x["kod"] for x in out["fiyat_yeni"]}
                   - {x["kod"] for x in out["yeni_malzeme"]})
     out["ozet"] = ozet(okunan=okunan["okunan"], yeni=len(out["yeni_malzeme"]), degisen=degisen, ayni=out["ayni"],
-                       atlanan=len(okunan["sorunlu"]), sorunlu_satirlar=okunan["sorunlu"], uyarilar=uyarilar)
+                       atlanan=len(okunan["sorunlu"]), sorunlu_satirlar=okunan["sorunlu"], uyarilar=uyarilar, mutabakat=mut)
     out["_malzemeler"] = malzemeler
     out["_revize"] = revize
     return out
@@ -341,6 +371,8 @@ def satin_alma_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
     from .yukleme_guvenligi import malzeme_karti, yedek_guncelle
     neden = _neden_kontrol(neden)
     on = satin_alma_onizle(s, senaryo_id, dosya_yolu, gecerlilik_basi)
+    from . import mutabakat as mb
+    mb.denetle(on["_mutabakat"])   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     if on["hatali"]:
         raise DogrulamaHatasi(f"Fiyatı geçersiz satırlar var ({liste_metni(on['hatali'])}); düzeltip yeniden yükleyin.", {"hatali": ", ".join(on["hatali"])})
     malzemeler = on["_malzemeler"]

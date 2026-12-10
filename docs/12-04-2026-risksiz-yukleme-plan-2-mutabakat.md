@@ -1,6 +1,6 @@
 # Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
 
-Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a, 2b ve 2c uygulandı, 2d-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a, 2b, 2c ve 2d uygulandı, 2e-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
 
 ## Amaç
 
@@ -83,6 +83,29 @@ Her adım kendi testleriyle biter ve ayrı commit'lenir.
 - Ürün ağacı raporu (BOMT05 / FINALLIST) yalnız satır sayısıyla mutabakat verir: miktarlar üst kalemin miktarına bölünerek yazıldığı
   için sütun toplamı yazılanla karşılaştırılamaz. Aynı ürünün ikinci açılımı ve altındaki satırlar "yinelenen" kutusuna düşer.
 - Reçete yüklemesinde de açıklanamayan fark 422 `mutabakat_farki` ile reddedilir; yükleme sonucunda mutabakat "yazıldı" diye görünür.
+
+**2d notları (10.12.2026):** Fiyat Çalışması okuyucuları. Yazılan veri değişmedi; arayüzde değişiklik gerekmedi (özet kutusu ve
+Dosya Yükle mutabakatı zaten gösteriyordu).
+
+| Dosya | Birim | Kutular |
+|---|---|---|
+| Fiyat listesi (şablon / S.ALMA BF) | satır | yazılacak; değişiklik yok; elle girilmiş fiyat korundu; sistemde fiyatı yok; fiyatı boş; yinelenen; kodu boş; okunamadı |
+| Fiyat listesi (Canias Alımlar Detay) | satır | yazılacak (son alış gününün satırları); seçilmedi (önceki alışlar); kartı yok; fiyatı / miktarı sıfır; kodu boş; okunamadı |
+| Satın alma (Veri Aktar) | satır | yazılacak; değişiklik yok; yinelenen; kodu boş; okunamadı |
+| Üretim adetleri | miktar (Hedef Üretim) | yazılacak; değişiklik yok; yinelenen; kodu boş; okunamadı |
+| Stokta kalan (şablon) | satır | yazılacak; değişiklik yok; hatalı |
+| Stokta kalan (Canias Stok Raporu Detay) | miktar (Toplam Stok) | yazılacak; değişiklik yok; kartı yok; ürün atlandı; miktarı sıfır; kodu boş |
+| Satış geçmişi | miktar (Adet) | eklenecek; zaten kayıtlı; hatalı; Canias'ta kartı yok / miktarı eksi |
+| Liste fiyatları | satır | yazılacak; değişiklik yok; hatalı |
+
+- Fiyat Çalışması yüklemeleri yalnız değişeni yazar; mevcutla aynı olan satır "değişiklik yok" kutusunda görünür, "yazılacak" sayılmaz.
+- Satın almada bir satırı okunamayan kodun diğer satırları da yazılmaz; onlar da "okunamadı" sayılır.
+- Fiyat listesi, satın alma, üretim adetleri ve stokta kalan yazan istekte açıklanamayan farkı 422 `mutabakat_farki` ile reddeder.
+- **Sınır:** satış geçmişi, liste fiyatları ve stokta kalan şablonunda mutabakat okuyucunun satır listesinden kurulur (ayrı bir ham
+  geçiş yok); bu üç dosyada her dolu satır zaten ya geçerli ya hatalıdır ve tek hatada hiçbir satır yazılmaz. Satış geçmişi ve liste
+  fiyatlarında yazan istekte ayrıca `mutabakat_farki` denetimi yoktur.
+- Kodu boş ama başka hücresi dolu satırlar (ara başlık, toplam, not) artık "kodu boş" diye sayılır; önceden sessizce geçiliyordu.
+- Yeni neden kodları: `kart_yok`, `fiyati_yok`, `fiyati_bos`, `elle_korunan`, `zaten_kayitli`, `degismedi`, `hatali`, `urun_atlandi`.
 
 **Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
 SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).

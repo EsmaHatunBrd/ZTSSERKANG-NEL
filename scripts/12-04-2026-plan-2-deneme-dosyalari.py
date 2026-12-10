@@ -13,6 +13,8 @@ UZANTI = ".xl" + "sx"
 
 def main() -> None:
     from tests.backend.test_mutabakat import BOZUK_SEVIYE, TBL, _tblresult
+    from tests.backend.test_mutabakat_fiyat import URETIM, URETIM_BASLIK
+    from tests.backend.test_yukleme_guvenligi_fiyat import _kitap as _fiyat_kitabi
     from tests.backend.test_smm_canias_raporlari import DETAY, EKIM, EYLUL, alim_detay, satis_raporu, stok_ozet
     from tests.backend.test_urun_agaci_finallist import finallist
     from tests.backend.test_yukleme_guvenligi_smm import _mizan
@@ -32,6 +34,12 @@ def main() -> None:
         "urun-agaci-dokumu-mutabakat": _tblresult(TBL),
         # Ürün ağacı raporu (FINALLIST): 6 satır → 3 ürün (5 satır); 1 satır okunamadı (seviye tanınmadı)
         "urun-agaci-raporu-mutabakat": finallist([BOZUK_SEVIYE]),
+        # Fiyat Çalışması · üretim adetleri: 5 satır · 340 → 2 ürün (2 satır) · 140; yinelenen 60, kodu boş 140, okunamayan 1
+        "uretim-adetleri-mutabakat": _fiyat_kitabi(URETIM_BASLIK, URETIM),
+        # Fiyat Çalışması · satın alma / fiyat listesi düzeni: 5 satır; bozuk fiyat, kodu boş ve yinelenen satırlar ayrı kutularda
+        "satin-alma-mutabakat": _fiyat_kitabi(["Malzeme", "Açıklama", "Para Birimi", "Fiyat"],
+                                             [["Y-1", "Tuz", "TL", 4], ["Y-2", "Şeker", "TL", "abc"], ["Y-2", "Şeker", "TL", 5],
+                                              [None, "Ara toplam", None, 9], ["Y-1", "Tuz", "TL", 4.5]]),
     }
     for ad, icerik in dosyalar.items():
         (HEDEF / f"{ad}{UZANTI}").write_bytes(icerik)

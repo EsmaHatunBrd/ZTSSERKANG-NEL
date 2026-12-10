@@ -176,18 +176,28 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
             revize_i = None
     metin = lambda v: (v.strip() if isinstance(v, str) else v) or None
     satirlar, sorunlu, okunan = [], [], 0
+    # mutabakat (kural 4): satır sayısı. Tamamen boş satır sayılmaz; her dolu satır bir kutuya düşer. Çağıran (fiyat listesi / satın alma
+    # önizlemesi) okunan satırları yazılacak / değişmedi / kartı yok diye dağıtır.
+    from . import mutabakat as mb
+    mut = mb.Mutabakat("satir")
     for no, r in enumerate(hepsi[e.satir:], start=e.satir + 1):
         r = list(r or ())
+        if all(v is None or (isinstance(v, str) and not v.strip()) for v in r):
+            continue
+        mut.ham()
         kod = hucre(r, e.sutun["kod"])
         if kod is None or not str(kod).strip():
+            mut.atla("kodu_bos")
             continue
         if baslik_tekrari_mi(r, baslik, e.sutun):
+            mut.atla("aciklama")
             continue   # çok sayfalı dökümde araya giren başlık satırı
         kod = str(kod).strip()
         okunan += 1
         f, f_hata = _fiyat_hucresi(hucre(r, e.sutun["fiyat"]), "fiyat", no, kod, sorunlu)
         rv, r_hata = _fiyat_hucresi(hucre(r, revize_i), "revize fiyat", no, kod, sorunlu) if revize_i is not None else (None, False)
         if f_hata or r_hata:
+            mut.atla("okunamadi")
             continue
         para = metin(hucre(r, e.sutun.get("para")))
         zs = metin(hucre(r, e.sutun.get("zs")))
@@ -196,7 +206,8 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
                          "para": str(para).upper() if para else None, "fiyat": f, "revize": rv if rv is not None and rv != f else None,
                          "zs": str(zs).upper() if zs else None})
     # Aynı kod iki kez: son satır geçerli (eski davranış); önizlemede uyarı olarak görünür.
-    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "baslik_satiri": e.satir, "uyarilar": uyarilar}
+    mut.atla("yinelenen", satir=len(satirlar) - len({x["kod"] for x in satirlar}))
+    return {"satirlar": satirlar, "sorunlu": sorunlu, "okunan": okunan, "baslik_satiri": e.satir, "uyarilar": uyarilar, "mutabakat": mut}
 
 
 def _ayni_fiyat_kaydi_var_mi(s: Session, senaryo_id: int, kod: str, fiyat: Decimal) -> bool:
@@ -551,7 +562,7 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     if rapor is not None:
         # Canias "Alımlar Detay": malzeme başına son alış fiyatı, malzemenin kendi para biriminde (kural: canias_rapor_okuyucu).
         okunan = cr.alimlar_oku(rapor)
-        son = {kod: {"fiyat": x["fiyat"], "revize": None, "para": x["para"], "satir": x["satir"],
+        son = {kod: {"fiyat": x["fiyat"], "revize": None, "para": x["para"], "satir": x["satir"], "satir_sayisi": x["satir_sayisi"],
                      "neden_ek": f"Canias Alımlar Detay, son alış {x['belge_tarihi'].strftime('%d.%m.%Y')}"}
                for kod, x in okunan["fiyatlar"].items()}
         uyarilar += okunan["notlar"] + okunan["uyarilar"]
@@ -577,16 +588,20 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     esikler = fiyat_esikleri(s, senaryo_id, tarih)
     pb = lambda p: (p or "TL").upper()
     atlanan = 0
+    mut = okunan["mutabakat"]
     for kod, x in son.items():
         f, r = x["fiyat"], x["revize"]
         etkin = r if r is not None else f
+        n = x.get("satir_sayisi", 1)   # Canias: son alış gününde seçilen satır sayısı; şablon: 1
         if etkin is None:
             atlanan += 1
+            mut.atla("fiyati_bos", satir=n)
             continue
         if r is not None:
             out["revize"].append({"kod": kod, "ilk": str(f) if f is not None else None, "revize": str(r)})
         if kod not in mevcut:
             out["yeni"].append({"kod": kod, "yeni": str(etkin)})
+            mut.atla("kart_yok" if canias is not None else "fiyati_yok", satir=n)
             continue
         eski_para = pb(mevcut[kod].para_birimi)
         para_degisiyor = x["para"] is not None and pb(x["para"]) != eski_para
@@ -602,11 +617,16 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
             if eski_k is not None and eski_k.kaynak == "elle":
                 out["elle"].append({**d, "olusturan": eski_k.olusturan})
                 if not elle_ustune_yaz:
+                    mut.atla("elle_korunan", satir=n)
                     continue
             out["degisen"].append(d)
             out["_yazilacak"][kod] = (f, r, x["para"], x["neden_ek"])
+            mut.yaz(satir=n)
         else:
             out["ayni"] += 1
+            mut.atla("degismedi", satir=n)
+    mut.kalem = len(out["degisen"])
+    out["_mutabakat"] = mut
     if canias is not None:
         out["canias"] = canias
     if out["yeni"] and canias is not None:
@@ -619,7 +639,7 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
         uyarilar.append(f"{b['kod']}: fiyat {_yuzde(Decimal(b['oran']))} değişiyor ({b['eski']} → {b['yeni']} {b['para'] or 'TL'}).")
     korunan = 0 if elle_ustune_yaz else len(out["elle"])
     out["ozet"] = ozet(okunan=okunan["okunan"], yeni=len(out["yeni"]), degisen=len(out["degisen"]), ayni=out["ayni"],
-                       atlanan=len(out["yeni"]) + korunan + atlanan, sorunlu_satirlar=okunan["sorunlu"], uyarilar=uyarilar)
+                       atlanan=len(out["yeni"]) + korunan + atlanan, sorunlu_satirlar=okunan["sorunlu"], uyarilar=uyarilar, mutabakat=mut)
     if okunan["okunan"] == 0:
         from .excel_ortak import satir_kaybi_denetle
         satir_kaybi_denetle(0, 0, False, "fiyat satırı")
@@ -635,6 +655,8 @@ def fiyat_listesi_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     if not (neden or "").strip():
         raise DogrulamaHatasi("Neden girin.")
     on = fiyat_listesi_onizle(s, senaryo_id, dosya_yolu, gecerlilik_basi, elle_ustune_yaz)
+    from . import mutabakat as mb
+    mb.denetle(on["_mutabakat"])   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     kodlar = []
     y = yedekle(s, "fiyat_listesi", senaryo_id, {"fiyat_idleri": []}, f"{len(on['degisen'])} fiyat", kaynak_dosya, kullanici) if on["degisen"] else None
     once = s.scalar(select(func.max(m.MalzemeFiyati.id))) or 0
