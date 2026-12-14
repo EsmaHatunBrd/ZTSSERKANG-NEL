@@ -155,3 +155,23 @@ def test_fiyat_okuyucusu_satiri_sessizce_elerse_yukleme_reddedilir(istemci, otur
     r = _yolla(istemci, UA + "/uygula", uretim, senaryo=sid, neden="rev", sorunlu_onay="true")
     assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
     assert {k.urun_kodu for k in oturum.scalars(select(m.UretimKapasitesi).where(m.UretimKapasitesi.senaryo_id == sid))} == {"U-1"}
+
+
+# ---------------------------------------------------------------- okunmayan sütunlar notu (Plan 2e): bilgi, onay istemez
+def test_okunmayan_sutunlar_fiyat_okuyucularinda_listelenir(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _malzeme(istemci, oturum, sid, "M-1", "5")
+    _urun(istemci, "S-1")
+    r = _yolla(istemci, FL, _kitap(["Malzeme", "Not", "Fiyat", "Ambar  Çıkan", "Not"], [["M-1", "x", 6, 3, "y"]]), senaryo=sid,
+               gecerlilik_basi="2026-10-01")
+    assert r.status_code == 200 and r.json()["ozet"]["okunmayan_sutunlar"] == ["Not", "Ambar Çıkan"]   # yinelenen ad bir kez, boşluk sade
+    assert r.json()["ozet"]["tahminli"] is False and r.json()["degisen"] == [{"kod": "M-1", "eski": "5", "yeni": "6"}]
+    r = _yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK + ["Depo"], [["U-1", "A", 90, "D1"]]), senaryo=sid)
+    assert r.json()["ozet"]["okunmayan_sutunlar"] == ["Depo"]
+    r = _yolla(istemci, SD + "/onizle", _kitap(["Ürün Kodu", "Stok Adedi", "Birim Maliyet", "Raf"], [["S-1", 10, 5, "R1"]]), senaryo=sid)
+    assert r.json()["ozet"]["okunmayan_sutunlar"] == ["Raf"]
+    b = ["Ürün Kodu", "Müşteri", "Fatura Tarihi", "Birim Fiyat", "Döviz", "Miktar", "Fatura No"]
+    r = _yolla(istemci, "satis-gecmisi/onizle", _kitap(b, [["S-1", "Test Market", "15.06.2025", "35,40", "TL", 100, "F-1"]]))
+    assert r.json()["ozet"]["okunmayan_sutunlar"] == ["Fatura No"]
+    r = _yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK, [["U-1", "A", 90]]), senaryo=sid)   # hepsi okunan dosyada not yok
+    assert r.json()["ozet"]["okunmayan_sutunlar"] == []

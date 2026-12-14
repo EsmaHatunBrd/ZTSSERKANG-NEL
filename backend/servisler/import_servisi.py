@@ -174,6 +174,8 @@ def salma_oku(ws, tam: bool, ne: str) -> dict:
             tahmin_bildir(uyarilar, {"okuyucu": "satin_alma" if tam else "fiyat_listesi"})
         else:
             revize_i = None
+    from .excel_ortak import okunmayan_bildir
+    okunmayan_bildir(baslik, [*e.sutun.values(), revize_i])
     metin = lambda v: (v.strip() if isinstance(v, str) else v) or None
     satirlar, sorunlu, okunan = [], [], 0
     # mutabakat (kural 4): satır sayısı. Tamamen boş satır sayılmaz; her dolu satır bir kutuya düşer. Çağıran (fiyat listesi / satın alma

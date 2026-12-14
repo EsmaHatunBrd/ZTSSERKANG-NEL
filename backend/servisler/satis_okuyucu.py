@@ -156,6 +156,8 @@ def _satirlara(baslik: list, govde, basliklar: tuple = BASLIKLAR, satir_fn=None,
     sutun = {i: a for a, i in e.sutun.items()}
     baslik_hucreleri = adaylar[e.satir - 1][1]
     baslik_anahtarlari = {i: _baslik_anahtari(baslik_hucreleri[i]) for i in sutun}
+    from .excel_ortak import okunmayan_bildir
+    okunmayan_bildir(baslik_hucreleri, sutun.keys())
     kalan = adaylar[e.satir:]   # başlıktan sonraki, önceden okunmuş satırlar
     from itertools import chain
     govde = chain(kalan, govde)

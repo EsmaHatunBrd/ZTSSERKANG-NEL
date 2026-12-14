@@ -120,7 +120,12 @@ const duz = (s) => s.replace(/\s+/g, " ");
     };
     const beklenen = {
       "gider-mizani-mutabakat": ["Dosyada 7 satır · 10.037,00 TL", "yazılacak 3 kalem (3 satır) · 5.010,00 TL", "1 satır kapsam dışı (5,00 TL)", "1 satır yinelenen (7,00 TL)", "1 satır okunamadı"],
-      "urun-agaci-dokumu-mutabakat": ["Dosyada 4 satır · 3,7", "yazılacak 2 kalem (2 satır) · 0,7 (miktar toplamı)", "1 satır okunamadı"],
+      "urun-agaci-dokumu-mutabakat": [
+        "Dosyada 4 satır · 3,7",
+        "yazılacak 2 kalem (2 satır) · 0,7 (miktar toplamı)",
+        "1 satır okunamadı",
+        "Okunmayan sütunlar: Fireli Miktar (bu sütunlar kullanılmadı)",
+      ],
       "urun-agaci-raporu-mutabakat": ["Dosyada 6 satır", "yazılacak 3 kalem (5 satır)", "1 satır okunamadı"],
     };
     const cikti = [];

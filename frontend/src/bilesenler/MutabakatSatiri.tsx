@@ -4,6 +4,7 @@ import { D, paraBicimle } from "@/yardimcilar/para";
 export type MutabakatT = components["schemas"]["Mutabakat"];
 
 const SAYI = new Intl.NumberFormat("tr-TR");
+const OKUNMAYAN_GOSTERILEN = 10;
 
 /** Toplamı birimine göre yazar: TL "1.234,56 TL"; miktar en çok 3 ondalık; birim "satir" ise boş. */
 function toplamMetni(m: MutabakatT, toplam: string | null | undefined): string {
@@ -18,8 +19,18 @@ const ekle = (metin: string) => (metin === "" ? "" : ` · ${metin}`);
  * Risksiz yükleme, kural 4: "Dosyada N satır · X → yazılacak M kalem · Y" ve atlananların nedenleri. Açıklanamayan fark varsa kırmızı
  * uyarı (sunucu böyle bir dosyayı 422 `mutabakat_farki` ile reddeder).
  */
-export function MutabakatSatiri({ mutabakat: m, yuklendi = false }: { mutabakat: MutabakatT; yuklendi?: boolean }) {
+export function MutabakatSatiri({
+  mutabakat: m,
+  yuklendi = false,
+  okunmayan = [],
+}: {
+  mutabakat: MutabakatT;
+  yuklendi?: boolean;
+  /** Başlığı dolu olup okunmayan sütunların adları: bilgi notu, onay istemez. */
+  okunmayan?: string[];
+}) {
   const y = m.yazilacak;
+  const gosterilen = okunmayan.slice(0, OKUNMAYAN_GOSTERILEN);
   const yazilan = y.kalem != null ? `${SAYI.format(y.kalem)} kalem (${SAYI.format(y.satir)} satır)` : `${SAYI.format(y.satir)} satır`;
   const miktarNotu = m.birim === "miktar" ? " (miktar toplamı)" : "";
   return (
@@ -44,6 +55,12 @@ export function MutabakatSatiri({ mutabakat: m, yuklendi = false }: { mutabakat:
               </span>
             );
           })}
+        </p>
+      )}
+      {okunmayan.length > 0 && (
+        <p className="text-muted-foreground" aria-label="Okunmayan sütunlar">
+          Okunmayan sütunlar: {gosterilen.join(", ")}
+          {okunmayan.length > gosterilen.length && ` ve ${okunmayan.length - gosterilen.length} sütun daha`} (bu sütunlar kullanılmadı)
         </p>
       )}
       {!m.tutuyor && (

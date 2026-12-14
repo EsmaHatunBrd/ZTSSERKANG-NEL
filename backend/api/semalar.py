@@ -468,6 +468,7 @@ class YuklemeOzeti(BaseModel):
     sorunlu: list[SorunluSatir] = []
     uyarilar: list[str] = []
     tahminli: bool = False   # sütunlar akıllı tahminle tanındı: kullanıcı onaylamadan (eşleme kaydı) yazan istek 422 `tahmin_onayi` döner
+    okunmayan_sutunlar: list[str] = []   # başlığı dolu olup okunmayan sütunların adları (bilgi notu; onay istemez)
 
 
 class SonYukleme(BaseModel):
@@ -2012,6 +2013,7 @@ class SmmAnaReceteOnizleme(BaseModel):
     uyarilar: list[str] = []
     tahminli: bool = False
     mutabakat: Mutabakat | None = None
+    okunmayan_sutunlar: list[str] = []
 
 
 class SmmKorunanRecete(BaseModel):

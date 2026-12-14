@@ -1,6 +1,6 @@
 # Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
 
-Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a, 2b, 2c ve 2d uygulandı, 2e-2f sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a-2e uygulandı, 2f (son doğrulama) sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
 
 ## Amaç
 
@@ -106,6 +106,20 @@ Dosya Yükle mutabakatı zaten gösteriyordu).
   fiyatlarında yazan istekte ayrıca `mutabakat_farki` denetimi yoktur.
 - Kodu boş ama başka hücresi dolu satırlar (ara başlık, toplam, not) artık "kodu boş" diye sayılır; önceden sessizce geçiliyordu.
 - Yeni neden kodları: `kart_yok`, `fiyati_yok`, `fiyati_bos`, `elle_korunan`, `zaten_kayitli`, `degismedi`, `hatali`, `urun_atlandi`.
+
+**2e notları (14.12.2026):**
+
+- **Okunmayan sütunlar notu.** Önizleme özetine `okunmayan_sutunlar` alanı eklendi: başlığı dolu olup okuyucunun kullanmadığı
+  sütunların adları (yalnız başlık metni; sütunun verisi okunmaz). Mutabakat satırının altında bilgi notu olarak görünür
+  ("Okunmayan sütunlar: Fireli Miktar (bu sütunlar kullanılmadı)"; ilk 10 ad, kalanı sayıyla). Onay istemez, uyarı sayılmaz.
+  Kapsam: SMM şablon / SMM Excel düzeni dosyaları (kalemler, mizanlar, TBLRESULT), fiyat listesi ve satın alma (şablon düzeni),
+  üretim adetleri, stokta kalan şablonu, satış geçmişi ve liste fiyatları.
+- **Not gösterilmeyenler:** Canias raporları olduğu gibi okunduğunda (Alımlar, Stok, Satış Raporu, FINALLIST) not çıkmaz: bu
+  raporlarda onlarca sütun bilerek okunmuyor (KVKK, veri en azı) ve hangilerinin okunduğu önizleme notlarında zaten yazıyor.
+- **Günlükte mutabakat.** SMM veri yüklemesi (`veri_yukle`) ve SMM reçete yüklemesi (`toplu_yukle`) günlük kaydına mutabakat rakamları
+  yazılır (dosyada / yazılan / atlananlar, neden neden). Fiyat Çalışması yüklemelerinde toplu günlük kaydı yapısı farklı olduğu için
+  (kayıt başına satır) mutabakat günlüğe yazılmıyor; önizlemede ve yanıtta görünür.
+- Yükleme sonucunda mutabakat SMM tarafında 2a'dan beri dönüyor ("yazıldı").
 
 **Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
 SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).

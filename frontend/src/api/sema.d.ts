@@ -3856,7 +3856,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3877,7 +3878,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3908,7 +3910,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3941,7 +3944,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -3966,7 +3970,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -5407,7 +5412,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -7906,6 +7912,11 @@ export interface components {
              */
             tahminli: boolean;
             mutabakat?: components["schemas"]["Mutabakat"] | null;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
         };
         /** SmmAsamaGiris */
         SmmAsamaGiris: {
@@ -8324,6 +8335,11 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
             /** Yil */
             yil: number;
             /** Ay */
@@ -8792,6 +8808,11 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -8879,6 +8900,11 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -8953,6 +8979,11 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
             /** Kaynak */
             kaynak: string;
             /** Ad */
@@ -10123,7 +10154,8 @@ export interface components {
              *       "atlanan": 0,
              *       "sorunlu": [],
              *       "uyarilar": [],
-             *       "tahminli": false
+             *       "tahminli": false,
+             *       "okunmayan_sutunlar": []
              *     }
              */
             ozet: components["schemas"]["YuklemeOzeti"];
@@ -11021,6 +11053,11 @@ export interface components {
              * @default false
              */
             tahminli: boolean;
+            /**
+             * Okunmayan Sutunlar
+             * @default []
+             */
+            okunmayan_sutunlar: string[];
         };
         /** YuklemeTarifi */
         YuklemeTarifi: {

@@ -272,3 +272,23 @@ def test_recete_okuyucusu_satiri_sessizce_elerse_yukleme_reddedilir(istemci, mon
         r = _recete(istemci, "yukle", dosya, onay="true", sorunlu_onay="true")
         assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", r.text
     assert istemci.get("/api/v1/smm/receteler").json()["kayitlar"] == []
+
+
+# ---------------------------------------------------------------- Plan 2e: okunmayan sütunlar notu ve günlükte mutabakat
+def test_smm_okunmayan_sutunlar_ve_gunlukte_mutabakat(istemci, oturum):  # noqa: F811
+    from sqlalchemy import select
+
+    from backend.depo import modeller as m
+    did = _ekim(istemci)
+    dosya = _mizan([("150.01.001", 400), ("151.04.002", 150), ("320.01", 99)], sayfa="stok mizani")
+    r = _onizle(istemci, did, "stok_mizan", dosya)
+    assert r.status_code == 200 and isinstance(r.json()["okunmayan_sutunlar"], list)
+    assert _yukle(istemci, did, "stok_mizan", dosya).status_code == 200
+    k = oturum.scalars(select(m.DegisiklikKaydi).where(m.DegisiklikKaydi.islem == "veri_yukle")).all()[-1]
+    mu = k.yeni["mutabakat"]   # günlükte: dosyada / yazılan / atlanan rakamları
+    assert mu["tutuyor"] is True and D_(mu["yazilacak"]["toplam"]) == 550 and mu["atlanan"][0]["neden"] == "kapsam_disi"
+    r = _recete(istemci, "onizle", _tblresult(TBL))
+    assert r.json()["okunmayan_sutunlar"] == ["Fireli Miktar"]
+    assert _recete(istemci, "yukle", _tblresult(TBL), onay="true", sorunlu_onay="true").status_code == 200
+    k = oturum.scalars(select(m.DegisiklikKaydi).where(m.DegisiklikKaydi.tablo == "smm_recete")).all()[-1]
+    assert k.yeni["mutabakat"]["yazilacak"]["satir"] == 2 and k.yeni["mutabakat"]["tutuyor"] is True

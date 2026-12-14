@@ -291,6 +291,8 @@ def _sablon_oku(wb) -> tuple[dict[str, str | None], list[dict], list[dict]]:
     baslik = satirlar_ham[e.satir - 1]
     sutunlar = {a: (None if a not in e.sutun else str(baslik[e.sutun[a]])) for a in SUTUNLAR}
     yer = dict(e.sutun)
+    from .excel_ortak import okunmayan_bildir
+    okunmayan_bildir(baslik, yer.values())
     satirlar, hatalar = [], []
     for no, satir in enumerate(satirlar_ham[e.satir:], start=e.satir + 1):
         hucre = lambda a: (satir[yer[a]] if a in yer and yer[a] < len(satir) else None)

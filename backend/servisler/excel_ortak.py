@@ -261,6 +261,33 @@ def akilli_tahmin_var_mi() -> bool:
     return v
 
 
+_OKUNMAYAN: contextvars.ContextVar = contextvars.ContextVar("excel_okunmayan_sutunlar", default=[])
+OKUNMAYAN_AD_UZUNLUGU = 60
+
+
+def okunmayan_sutunlar(baslik_hucreleri, kullanilan) -> list[str]:
+    """Başlığı dolu olup okuyucunun kullanmadığı sütunların adları (dosyadaki sırayla, yinelenen ad bir kez). Yalnız başlık metni
+    döner; sütunun verisi okunmaz. Bilgi notudur: onay istemez (risksiz yükleme, kural 4)."""
+    kul = {i for i in kullanilan if i is not None}
+    out: list[str] = []
+    for i, h in enumerate(baslik_hucreleri or ()):
+        ad = " ".join(str(h).split())[:OKUNMAYAN_AD_UZUNLUGU] if h is not None else ""
+        if ad and i not in kul and ad not in out:
+            out.append(ad)
+    return out
+
+
+def okunmayan_bildir(baslik_hucreleri, kullanilan) -> None:
+    """Fiyat Çalışması okuyucuları başlığı bulunca çağırır; önizleme özeti `okunmayanlari_al()` ile alır (son okunan dosya geçerli)."""
+    _OKUNMAYAN.set(okunmayan_sutunlar(baslik_hucreleri, kullanilan))
+
+
+def okunmayanlari_al() -> list[str]:
+    v = list(_OKUNMAYAN.get())
+    _OKUNMAYAN.set([])
+    return v
+
+
 def tahminleri_al() -> list[str]:
     """Bu istek sırasında akıllı eşlemeyle tanınan sütunların uyarı metinleri; okununca sıfırlanır (önizleme uyarılarına eklenir)."""
     t = list(dict.fromkeys(_TAHMINLER.get()))

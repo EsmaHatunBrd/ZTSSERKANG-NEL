@@ -130,7 +130,7 @@ def _oku(icerik: bytes, kaynak: str, wb=None) -> tuple[eo.Okunan, eo.Ozet]:
     finally:
         if kendi:
             wb.close()
-    ozet = eo.Ozet(okunan=len(o.satirlar), uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi())
+    ozet = eo.Ozet(okunan=len(o.satirlar), uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi(), okunmayan_sutunlar=list(o.okunmayan))
     if baslik_anahtari(o.sayfa) not in {baslik_anahtari(a) for a in t.sayfalar}:
         ozet.uyarilar.insert(0, f"'{t.sayfalar[0]}' adlı sayfa yok; '{o.sayfa}' sayfası okundu.")
     return o, ozet
@@ -765,6 +765,7 @@ def kaynak_yukle(s: Session, donem_id: int, kaynak: str, icerik: bytes, dosya_ad
                                   **({"birlikte_yazilan": [KAYNAKLAR[a]["ad"] for a in anahtarlar if a != kaynak]} if len(anahtarlar) > 1 else {}),
                                   **({"elle_silinen": elle_silinen} if elle_silinen else {}),
                                   **({"sorunlu": len(ozet.sorunlu), "sorunlu_onay": True} if ozet.sorunlu else {}),
+                                  **({"mutabakat": ozet.mutabakat.sozluk()} if ozet.mutabakat is not None else {}),
                                   **({"onayli_kayip": h["mevcut_sayi"] - h["yeni_sayi"]} if onay and h["yeni_sayi"] < h["mevcut_sayi"] else {})}))
     s.flush()
     return {**veri_durumu(s, donem_id), "yukleme": decimal_str({**ozet.sozluk(), "kaynak": kaynak, "ad": k["ad"], **_ek_cikis(ek)})}

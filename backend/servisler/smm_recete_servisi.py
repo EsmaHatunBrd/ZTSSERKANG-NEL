@@ -98,7 +98,7 @@ def dosya_oku(icerik: bytes) -> tuple[list[dict], eo.Ozet]:
 def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
     """Döküm satırları ve özet (okunan, atlanan, sorunlu). Sayıya çevrilemeyen / boş miktar ya da fire: satır sorunlu, yazılmaz."""
     o = eo.oku(wb, TANIM, [])
-    ozet = eo.Ozet(uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi())
+    ozet = eo.Ozet(uyarilar=list(o.uyarilar), tahminli=akilli_tahmin_var_mi(), okunmayan_sutunlar=list(o.okunmayan))
     out = []
     # mutabakat (kural 4): Tüketim Miktarı sütunu. Ham değer sütundan olduğu gibi, okuyucunun kararından bağımsız alınır.
     mut = ozet.mutabakat = mb.Mutabakat("miktar")
@@ -255,7 +255,8 @@ def yukle(s: Session, icerik: bytes, dosya_adi: str, kullanici: str = "sistem", 
                             yeni={"dosya": y.kaynak_dosya, "urun": sonuc["urun_sayisi"], "satir": sonuc["satir_sayisi"],
                                   "eklenen": sonuc["eklenecek_urun"], "kalkan": sonuc["kalkacak_urun"], "degisen": sonuc["degisecek_urun"],
                                   "korunan_elle": len(sonuc["korunan"]), "bicim": bicim,
-                                  **({"sorunlu": len(ozet.sorunlu), "sorunlu_onay": True} if ozet.sorunlu else {})}))
+                                  **({"sorunlu": len(ozet.sorunlu), "sorunlu_onay": True} if ozet.sorunlu else {}),
+                                  **({"mutabakat": ozet.mutabakat.sozluk()} if ozet.mutabakat is not None else {})}))
     yedek.veri = {**yedek.veri, "yukleme_id": y.id}   # geri alınınca bu yükleme kaydı da silinir ('son yükleme' bilgisi eskisine döner)
     s.flush()
     return decimal_str(_standart_ozet(sonuc, ozet, bicim))

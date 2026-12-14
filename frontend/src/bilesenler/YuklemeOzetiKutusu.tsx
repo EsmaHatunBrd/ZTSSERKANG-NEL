@@ -27,6 +27,8 @@ export interface YuklemeOzetiT {
   tahminli?: boolean;
   /** Dosyadaki toplam = yazılacak + atlananlar (kural 4); bu okuyucuda henüz yoksa null. */
   mutabakat?: MutabakatT | null;
+  /** Başlığı dolu olup okunmayan sütunların adları (bilgi notu). */
+  okunmayan_sutunlar?: string[];
 }
 
 const GOSTERILEN = 50;
@@ -84,7 +86,7 @@ export function YuklemeOzetiKutusu({ ozet, baslik = "Sorunlu satırlar" }: { oze
           </div>
         )}
       </dl>
-      {ozet.mutabakat && <MutabakatSatiri mutabakat={ozet.mutabakat} />}
+      {ozet.mutabakat && <MutabakatSatiri mutabakat={ozet.mutabakat} okunmayan={ozet.okunmayan_sutunlar ?? []} />}
       {ozet.uyarilar.length > 0 && (
         <ul
           className="list-disc rounded-md bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"

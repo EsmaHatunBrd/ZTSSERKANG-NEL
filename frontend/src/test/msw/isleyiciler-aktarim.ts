@@ -11,7 +11,18 @@ import type {
 const T = "*/api/v1/aktarim";
 
 /** Standart önizleme özeti (boş); testler gerektiğinde alanları ezer. */
-export const bosOzet = { okunan: 0, yeni: 0, degisen: 0, ayni: 0, silinecek: 0, atlanan: 0, sorunlu: [], uyarilar: [], tahminli: false };
+export const bosOzet = {
+  okunan: 0,
+  yeni: 0,
+  degisen: 0,
+  ayni: 0,
+  silinecek: 0,
+  atlanan: 0,
+  sorunlu: [],
+  uyarilar: [],
+  tahminli: false,
+  okunmayan_sutunlar: [],
+};
 
 type Tip = "uretim-adetleri" | "satin-alma" | "gider-dagitim" | "stok-devri";
 

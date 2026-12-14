@@ -140,6 +140,7 @@ function receteOzeti(o: SmmAnaReceteOnizleme): YuklemeOzetiT {
     sorunlu: o.sorunlu ?? [],
     uyarilar: o.uyarilar ?? [],
     mutabakat: o.mutabakat ?? null,
+    okunmayan_sutunlar: o.okunmayan_sutunlar ?? [],
   };
 }
 
@@ -867,7 +868,7 @@ export default function SmmDosyaYukle() {
                           onSec={(x) => setMasraflar((m) => ({ ...m, [s.id]: x }))}
                         />
                       )}
-                      {ozet.mutabakat && <MutabakatSatiri mutabakat={ozet.mutabakat} />}
+                      {ozet.mutabakat && <MutabakatSatiri mutabakat={ozet.mutabakat} okunmayan={ozet.okunmayan_sutunlar ?? []} />}
                       <details open={engel > 0} className="rounded-xl border border-dashed bg-muted/30 px-3 py-2">
                         <summary className="cursor-pointer text-sm font-medium text-primary">
                           Önizleme ayrıntısı

@@ -24,7 +24,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .excel_ortak import (Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, kayitli_eslestir, sablon_denetle,
+from .excel_ortak import (Alan, KIMLIK_SAYFASI, baslik_anahtari, baslik_satirini_bul, baslik_tekrari_mi, kayitli_eslestir, okunmayan_sutunlar, sablon_denetle,
                           tahmin_bildir, tahminleri_al)
 from .hatalar import DogrulamaHatasi
 
@@ -76,6 +76,7 @@ class Okunan:
     sutun: dict[str, int]                       # iç ad -> 0 tabanlı sütun
     satirlar: list[tuple[int, tuple]]           # (Excel satır no, hücreler) — başlığın altındaki boş olmayan satırlar
     uyarilar: list[str] = field(default_factory=list)
+    okunmayan: list[str] = field(default_factory=list)   # başlığı dolu olup okunmayan sütunların adları (bilgi notu)
 
     def hucre(self, r: tuple, ad: str):
         i = self.sutun.get(ad)
@@ -99,6 +100,7 @@ class Ozet:
     # listeye değil buna bakar: sınırdan sonra gelen okunamayan satır da sayılır).
     sorun_sayaci: dict = field(default_factory=dict)
     mutabakat: object | None = None   # mutabakat.Mutabakat: dosyadaki toplam = yazılacak + atlananlar (kural 4); yoksa None
+    okunmayan_sutunlar: list[str] = field(default_factory=list)   # başlığı dolu olup okunmayan sütunlar (bilgi notu; onay istemez)
 
     def sorun(self, satir: int | None, kod, alan: str | None, deger, neden: str) -> None:
         anahtar = (None if kod is None else str(kod), alan)
@@ -110,7 +112,8 @@ class Ozet:
     def sozluk(self) -> dict:
         return {"okunan": self.okunan, "yeni": self.yeni, "degisen": self.degisen, "ayni": self.ayni, "silinecek": self.silinecek,
                 "atlanan": self.atlanan, "sorunlu": self.sorunlu, "uyarilar": self.uyarilar, "tahminli": self.tahminli,
-                "mutabakat": None if self.mutabakat is None else self.mutabakat.sozluk()}
+                "mutabakat": None if self.mutabakat is None else self.mutabakat.sozluk(),
+                "okunmayan_sutunlar": list(self.okunmayan_sutunlar)}
 
 
 # ---------------------------------------------------------------- dosya ve sayfa
@@ -252,7 +255,7 @@ def oku(wb, t: Tanim, digerleri: list[Tanim]) -> Okunan:
     satir, sutun, uyarilar = baslik_bul(tum[:30], t, digerleri)
     veriler = [(satir + 1 + i, r) for i, r in enumerate(tum[satir:])
                if any(x not in (None, "") for x in r) and not baslik_tekrari_mi(r, tum[satir - 1], sutun)]   # araya giren başlık satırı atlanır
-    return Okunan(ad, satir, sutun, veriler, uyarilar)
+    return Okunan(ad, satir, sutun, veriler, uyarilar, okunmayan_sutunlar(tum[satir - 1], sutun.values()))
 
 
 def kod_metni(v) -> str | None:

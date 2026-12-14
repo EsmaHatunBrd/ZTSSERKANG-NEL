@@ -162,6 +162,8 @@ def uretim_oku(wb) -> dict:
     konum_notlari = _klasik_duzen(e, hepsi)
     if konum_notlari:
         tahmin_bildir(konum_notlari, {"okuyucu": "uretim_adetleri"})
+    from .excel_ortak import okunmayan_bildir
+    okunmayan_bildir(hepsi[e.satir - 1], e.sutun.values())
     sayisal = kapasite_servisi.SAYISAL_ALANLAR
     hucre = lambda r, a: (r[e.sutun[a]] if a in e.sutun and e.sutun[a] < len(r) else None)
     satirlar, sorunlu, okunan = [], [], 0
