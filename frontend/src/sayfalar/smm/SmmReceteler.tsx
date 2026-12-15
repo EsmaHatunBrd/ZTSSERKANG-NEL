@@ -7,6 +7,7 @@ import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
 import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
+import { MutabakatSatiri } from "@/bilesenler/MutabakatSatiri";
 import { YuklemeOzetiKutusu } from "@/bilesenler/YuklemeOzetiKutusu";
 import { Button } from "@/bilesenler/ui/button";
 import { Input } from "@/bilesenler/ui/input";
@@ -148,6 +149,8 @@ function YuklemeKarti() {
               atlanan: o.atlanan ?? 0,
               sorunlu: o.sorunlu ?? [],
               uyarilar: o.uyarilar ?? [],
+              mutabakat: o.mutabakat ?? null,
+              okunmayan_sutunlar: o.okunmayan_sutunlar ?? [],
             }}
           />
         </div>
@@ -160,6 +163,9 @@ function YuklemeKarti() {
           <CircleCheck className="size-4 text-green-700 dark:text-green-400" aria-hidden />
           Yüklendi: {yukle.data.urun_sayisi} ürün, {yukle.data.satir_sayisi} satır.
         </p>
+      )}
+      {yukle.data?.mutabakat && (
+        <MutabakatSatiri mutabakat={yukle.data.mutabakat} okunmayan={yukle.data.okunmayan_sutunlar ?? []} yuklendi />
       )}
     </section>
   );

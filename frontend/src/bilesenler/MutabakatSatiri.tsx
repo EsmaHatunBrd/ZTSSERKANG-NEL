@@ -15,6 +15,12 @@ function toplamMetni(m: MutabakatT, toplam: string | null | undefined): string {
 
 const ekle = (metin: string) => (metin === "" ? "" : ` · ${metin}`);
 
+/** Yükleme sonrası tek cümle (bildirim metni için): "Dosyada 8 satır: 1 yazıldı, 7 atlandı." */
+export function mutabakatCumlesi(m: MutabakatT): string {
+  const atlanan = m.atlanan.reduce((t, a) => t + a.satir, 0);
+  return `Dosyada ${SAYI.format(m.dosyada.satir)} satır: ${SAYI.format(m.yazilacak.satir)} yazıldı, ${SAYI.format(atlanan)} atlandı.`;
+}
+
 /**
  * Risksiz yükleme, kural 4: "Dosyada N satır · X → yazılacak M kalem · Y" ve atlananların nedenleri. Açıklanamayan fark varsa kırmızı
  * uyarı (sunucu böyle bir dosyayı 422 `mutabakat_farki` ile reddeder).
@@ -55,6 +61,11 @@ export function MutabakatSatiri({
               </span>
             );
           })}
+        </p>
+      )}
+      {(m.veri_disi_satir ?? 0) > 0 && (
+        <p className="tabular-nums text-muted-foreground" aria-label="Veri içermeyen satırlar">
+          {SAYI.format(m.veri_disi_satir ?? 0)} satır veri içermediği için sayılmadı (başlık, birim ya da ürün başlığı satırı).
         </p>
       )}
       {okunmayan.length > 0 && (

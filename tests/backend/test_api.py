@@ -245,8 +245,8 @@ def test_fiyat_listesi_onizle_uygula_api(istemci, oturum, tmp_path):
             return istemci.post(f"{A}/import/fiyat-listesi" + ("/uygula" if uygula else ""), data=veri, files={"dosya": ("f.xlsx", f)})
     assert gonder("2026-10-01", False).json()["ayni"] == 1
     assert gonder("2026-08-01", False).json()["degisen"][0]["kod"] == "A1"
-    assert gonder("2026-10-01", True).json() == {"yazilan": 0, "kodlar": [], "korunan_elle": 0}
-    assert gonder("2026-08-01", True).json() == {"yazilan": 1, "kodlar": ["A1"], "korunan_elle": 0}
+    assert {k: v for k, v in gonder("2026-10-01", True).json().items() if k != "mutabakat"} == {"yazilan": 0, "kodlar": [], "korunan_elle": 0}
+    assert {k: v for k, v in gonder("2026-08-01", True).json().items() if k != "mutabakat"} == {"yazilan": 1, "kodlar": ["A1"], "korunan_elle": 0}
 
 
 def test_urun_kod_degistir_ve_gecici_filtre(istemci, oturum):

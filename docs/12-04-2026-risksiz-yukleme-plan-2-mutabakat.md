@@ -1,6 +1,6 @@
 # Risksiz yükleme — Plan 2: mutabakat satırı (kural 4)
 
-Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a-2e uygulandı, 2f (son doğrulama) sırada · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
+Tarih: 04.12.2026 · Durum: **onaylandı** (04.12.2026); adım 2a-2e uygulandı; 2f bağımsız denetimi yapıldı, bulguları 2g'de düzeltildi (15.12.2026) · Tasarım: `docs/12-03-2026-risksiz-yukleme-tasarim.md` (Kural 4)
 
 ## Amaç
 
@@ -118,11 +118,38 @@ Dosya Yükle mutabakatı zaten gösteriyordu).
   raporlarda onlarca sütun bilerek okunmuyor (KVKK, veri en azı) ve hangilerinin okunduğu önizleme notlarında zaten yazıyor.
 - **Günlükte mutabakat.** SMM veri yüklemesi (`veri_yukle`) ve SMM reçete yüklemesi (`toplu_yukle`) günlük kaydına mutabakat rakamları
   yazılır (dosyada / yazılan / atlananlar, neden neden). Fiyat Çalışması yüklemelerinde toplu günlük kaydı yapısı farklı olduğu için
-  (kayıt başına satır) mutabakat günlüğe yazılmıyor; önizlemede ve yanıtta görünür.
+  (kayıt başına satır) mutabakat günlüğe yazılmıyor; önizlemede ve (2g'den beri) yükleme yanıtında görünür.
 - Yükleme sonucunda mutabakat SMM tarafında 2a'dan beri dönüyor ("yazıldı").
 
 **Kapsam dışı:** gider dağıtım (hücre tabanlı, satır mutabakatına uymuyor; bugünkü hücre denetimi kalır), tüm çalışma kitabı ve
-SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor).
+SMM dönem kitabı yüklemeleri (kendi parite denetimleri var), toplu reçete (kural 3 zaten eksik reçeteyi kilitliyor): hem Veri Aktar ›
+Ürün ağacından reçeteler (`agac_uygula`) hem Veri Aktar › Ürün reçetesi (`recete_uygula`).
+
+**2f denetimi ve 2g düzeltmeleri (15.12.2026).** Bağımsız kontrolcü denetimi "şu düzeltmelerle kapanabilir" dedi; yapılanlar:
+
+- **Fiyat Çalışması yükleme sonucunda mutabakat.** Fiyat listesi, satın alma, üretim adetleri ve stokta kalan `*/uygula` yanıtları
+  `mutabakat` döndürür; Veri Aktar sonuç bölümünde "yazıldı" diye görünür, fiyat listesi penceresinde bildirim metnine eklenir.
+- **SMM Reçeteler ve Veri Girişi ekranları.** Reçeteler ekranında önizlemede ve yükleme sonrasında mutabakat satırı ve okunmayan
+  sütunlar notu görünür (önceden yalnız Dosya Yükle ekranında vardı). Veri Girişi'nde yükleme sonrası sorunlu satır olmasa da görünür.
+- **"Veri içermeyen satır" kutusu artık sayıyla görünür** (`mutabakat.veri_disi_satir`; "N satır veri içermediği için sayılmadı").
+  İçine düşen iki gerçek satır türü görünür kutuya alındı: TBLRESULT'ta kodu boş olup miktar hücresi dolu ama okunamayan satır
+  ("kodu boş"), üretim adetlerinde başlığın altındaki ilk satır kodu doluysa ("miktarı boş"; satır eskisi gibi yazılmaz). TBLRESULT'ta
+  kodu boş ve miktarı 0 olan satır ürün başlığı sayılmaya devam eder (Canias dökümünde başlık satırlarının miktarı 0'dır).
+- **"Yazılacak" rakamı gerçekte yazılanla eşitlendi.** Satın almada tek farkı kart bilgisi olan satır yeni `kart_farki` kutusuna
+  girer ("kartları güncelle" seçilerek yüklenirse yazılan sayılır). Canias Alımlar'da aynı gün farklı para birimli alışlardan yalnız
+  seçilen satır yazılacak, diğerleri "seçilmedi" sayılır.
+- **Testler.** Yazan her uç için "okuyucu satır yutarsa 422, veri değişmez" testi (SMM: 8 okuyucu; Fiyat Çalışması: 4 uç daha).
+
+**Bilinen sınırlar (denetimde yazıldı, değiştirilmedi):**
+
+- Ham sayım okuyucudan tam bağımsız değil (tasarım kararı 1-2'den sapma): ayrı bir `ham_toplam` yardımcısı yok; ham değer okuyucunun
+  kendi sütun eşlemesiyle ve ön süzgecinden (tamamen boş satır, başlık tekrarı) geçen satırlar üzerinden sayılır. Satır kararlarındaki
+  sessiz eleme yakalanır; yanlış sütun eşlemesi mutabakatla yakalanamaz (ona karşı koruma kural 1'dir: tahminli eşlemede onay).
+- SMM Canias satışta okuyucunun (`_canias_satirlara`) düşürdüğü satırlar farktan türetilip veri dışı kutuya yazılır; satır sayısı bu
+  kısımda fark veremez (miktar toplamı bağımsızdır). Satış geçmişi, liste fiyatları ve stokta kalan şablonu da türetilmiş sayar (2d notu).
+- Dosya Yükle dışındaki ekranlarda "Fark var" durumunda düğme kapanmaz; kırmızı uyarı görünür ve sunucu 422 ile reddeder.
+- Kodu boş toplam satırı "kodu boş" kutusunda görünür ama "dosyada" toplamına katılır (yalnız Canias stok raporunda "Genel Toplam"
+  satırı tanınıp ayrılır).
 
 ## Test
 
@@ -141,6 +168,10 @@ Plan bu varsayımlarla ilerler; yanıt farklı gelirse yalnız ilgili okuyucu de
 3. TBLRESULT'ta kodu boş, miktarı dolu satır ne yapılmalı? Bugün yazılmıyor ve onay da istenmiyor; yalnız mutabakatta "kodu boş"
    diye rakamla görünüyor. Sorunlu satır sayılıp onaya bağlanmalı mı?
 4. Alımlar Detay'dan fiyat listesi üretilirken yalnız son alış seçiliyor; önceki alışlar "seçilmedi" diye gösterilecek. Uygun mu?
+5. Canias Alımlar / Satış raporlarında kodu "Genel Toplam" (ya da benzeri) yazan bir toplam satırı oluyor mu? Bugün yalnız stok
+   raporunda tanınıyor; alım raporunda böyle bir satır normal kalem gibi okunur. (03.12 tarihli gerçek dosyalarda fark çıkmadı.)
+6. Alımlar Özet'te hizmet kodlu (`H.`) satırların tutarı Miktar × fiyat ile hesaplanınca gerçekçi olmayan bir toplam çıkıyor (gerçek
+   dosyada 34 satır için 44,2 milyar TL). Bu satırlar yazılmıyor; ekranda tutarları nasıl gösterilmeli?
 
 ## Riskler
 

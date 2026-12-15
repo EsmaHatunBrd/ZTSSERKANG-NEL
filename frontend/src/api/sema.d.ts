@@ -4040,6 +4040,7 @@ export interface components {
             ayni: number;
             /** Revize Yazilan */
             revize_yazilan: number;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
         };
         /** AktarimUygulaUretim */
         AktarimUygulaUretim: {
@@ -4049,6 +4050,7 @@ export interface components {
             guncellenen: number;
             /** Uyarilar */
             uyarilar: string[];
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
         };
         /** AktarimYeniMalzeme */
         AktarimYeniMalzeme: {
@@ -5439,6 +5441,7 @@ export interface components {
              * @default 0
              */
             korunan_elle: number;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
         };
         /** FiyatYeni */
         FiyatYeni: {
@@ -6717,6 +6720,11 @@ export interface components {
             fark: components["schemas"]["MutabakatToplami"];
             /** Tutuyor */
             tutuyor: boolean;
+            /**
+             * Veri Disi Satir
+             * @default 0
+             */
+            veri_disi_satir: number;
         };
         /** MutabakatAtlanan */
         MutabakatAtlanan: {
@@ -10202,6 +10210,7 @@ export interface components {
             guncellenen: number;
             /** Ayni */
             ayni: number;
+            mutabakat?: components["schemas"]["Mutabakat"] | null;
         };
         /** TanimaSecenegi */
         TanimaSecenegi: {

@@ -246,9 +246,11 @@ def alimlar_oku(rapor: Rapor) -> dict:
             x = max(gun, key=lambda y: (y["miktar"], y["satir"]))
             fiyat, para, satir, yontem = x["fiyat"], x["para"], x["satir"], "en_buyuk_miktar"
             farkli_para.append(kod)
+            mut.atla("secilmedi", satir=len(gun) - 1)   # aynı günün diğer satırları fiyata girmedi
             uyarilar.append(f"{kod}: {_tr_tarih(son)} tarihinde farklı para birimlerinde {len(gun)} alış var "
                             f"({', '.join(sorted(paralar))}); en büyük miktarlı satır (satır {satir}, {para}) alındı.")
-        fiyatlar[kod] = {"fiyat": fiyat, "para": para, "belge_tarihi": son, "satir": satir, "satir_sayisi": len(gun), "yontem": yontem}
+        fiyatlar[kod] = {"fiyat": fiyat, "para": para, "belge_tarihi": son, "satir": satir, "satir_sayisi": len(gun), "yontem": yontem,
+                         "mut_satir": 1 if yontem == "en_buyuk_miktar" else len(gun)}   # fiyata gerçekten giren satır sayısı
 
     notlar = [NOT_SON_ALIS, NOT_MASRAF, NOT_PARA, NOT_TEDARIKCI]
     if tipler:

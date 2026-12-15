@@ -481,4 +481,4 @@ def aktarim_uygula(s: Session, sen: m.Senaryo, dosya_yolu, neden: str, kullanici
     for r in on["satirlar"]:
         if r["durum"] != "ayni":
             kaydet(s, sen, r["_urun"], neden=neden, kullanici=kullanici, **r["_degerler"])
-    return {"eklenen": on["yeni"], "guncellenen": on["degisen"], "ayni": on["ayni"]}
+    return {"eklenen": on["yeni"], "guncellenen": on["degisen"], "ayni": on["ayni"], "mutabakat": on["_mutabakat"].sozluk()}

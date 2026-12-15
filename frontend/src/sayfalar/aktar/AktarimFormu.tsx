@@ -15,6 +15,7 @@ import { SablonIndir, YuklemeYardimi, type SablonKimligi } from "@/bilesenler/Sa
 import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
 import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
+import { MutabakatSatiri } from "@/bilesenler/MutabakatSatiri";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { bugunIso } from "@/yardimcilar/tarih";
 import { dosyaSemasi } from "./TamKitapFormu";
@@ -261,6 +262,7 @@ export function AktarimFormu<T extends AktarimTipi>({
               </div>
             ))}
           </div>
+          {"mutabakat" in sonuc && sonuc.mutabakat && <MutabakatSatiri mutabakat={sonuc.mutabakat} yuklendi />}
           {uyarilar && uyarilar(sonuc).length > 0 && (
             <details className="rounded-lg border px-3 py-2" open>
               <summary className="cursor-pointer text-sm font-medium">Uyarılar ({uyarilar(sonuc).length})</summary>

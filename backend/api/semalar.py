@@ -454,6 +454,7 @@ class Mutabakat(BaseModel):
     atlanan: list[MutabakatAtlanan] = []
     fark: MutabakatToplami
     tutuyor: bool
+    veri_disi_satir: int = 0   # "dosyada" rakamına katılmayan satır sayısı (başlık tekrarı, birim satırı, ürün başlık satırı)
 
 
 class YuklemeOzeti(BaseModel):
@@ -1189,6 +1190,7 @@ class FiyatListesiUygulama(BaseModel):
     yazilan: int
     kodlar: list[str]
     korunan_elle: int = 0                     # elle girilmiş olduğu için yazılmayan fiyat sayısı
+    mutabakat: Mutabakat | None = None        # yükleme anındaki mutabakat (dosyada = yazılan + atlananlar)
 
 
 class KodDegistirCikis(UrunCikis):
@@ -1437,6 +1439,7 @@ class AktarimUygulaUretim(BaseModel):
     eklenen: int
     guncellenen: int
     uyarilar: list[str]
+    mutabakat: Mutabakat | None = None
 
 
 class AktarimYeniMalzeme(BaseModel):
@@ -1493,6 +1496,7 @@ class AktarimUygulaSatinAlma(BaseModel):
     kodlar: list[str]
     ayni: int
     revize_yazilan: int                      # fiyat_yazilan içinde ayrıca revize (I) kaydı da yazılan malzeme sayısı
+    mutabakat: Mutabakat | None = None
 
 
 class AktarimHavuz(BaseModel):
@@ -2603,6 +2607,7 @@ class StokDevriUygula(BaseModel):
     eklenen: int
     guncellenen: int
     ayni: int
+    mutabakat: Mutabakat | None = None
 
 
 # ---------------------------------------------------------------- Fiyat eğilimi (analiz önerisi 9)

@@ -292,3 +292,34 @@ def test_smm_okunmayan_sutunlar_ve_gunlukte_mutabakat(istemci, oturum):  # noqa:
     assert _recete(istemci, "yukle", _tblresult(TBL), onay="true", sorunlu_onay="true").status_code == 200
     k = oturum.scalars(select(m.DegisiklikKaydi).where(m.DegisiklikKaydi.tablo == "smm_recete")).all()[-1]
     assert k.yeni["mutabakat"]["yazilacak"]["satir"] == 2 and k.yeni["mutabakat"]["tutuyor"] is True
+
+
+# ---------------------------------------------------------------- Plan 2g: denetim (2f) bulguları
+def test_tblresult_kodsuz_satirin_miktari_okunamiyorsa_gizlenmez(istemci):  # noqa: F811
+    """Kodu boş satır: miktarı boş / 0 ise ürün başlığıdır (veri dışı, sayıyla gösterilir); miktar hücresi dolu ama okunamıyorsa 'kodu boş'."""
+    dosya = _tblresult(TBL + [_ts(None, "ETK-9", "abc"), _ts("01-1", None, "1,5 kg"), _ts(None, "ETK-8", 0)])
+    mu = _recete(istemci, "onizle", dosya).json()["mutabakat"]
+    assert mu["tutuyor"] is True and mu["veri_disi_satir"] == 3            # iki ürün başlığı + miktarı 0 olan kodsuz satır
+    assert (mu["dosyada"]["satir"], D_(mu["dosyada"]["toplam"])) == (6, D_("3.7"))
+    assert _atlanan(mu) == {"kodu_bos": (3, D_("3")), "okunamadi": (1, D_("0"))}
+
+
+def test_smm_yazan_uc_her_okuyucuda_fark_varsa_reddeder(istemci, monkeypatch):  # noqa: F811
+    """Okuyucu hatası benzetimi: yazılan satırlar sayılmıyor. Her SMM okuyucusunda yükleme 422 `mutabakat_farki` dönmeli, veri değişmemeli."""
+    did = _ekim(istemci)
+    onceki = _stok(istemci, did)
+    monkeypatch.setattr(mb.Mutabakat, "yaz", lambda self, deger=None, satir=1: None)
+    denemeler = [
+        ("alim", alim_ozet([("HM-1", 100, "KG", 0.8333, "USD", 39.93, 0.41)])),
+        ("sayim", stok_ozet([("HM-1", "KG", 30)], genel_toplam=30)),
+        ("sayim", stok_detay([("D1", "HM-1", "P1", 10)])),
+        ("satis", satis_raporu([("F01", EKIM, "HM-1", 5)])),
+        ("iade", _iade([("HM-1", 5, 100)])),
+        ("sayim", _sayim([("HM-1", 30)])),
+        ("gider_mizan", _mizan([("710", 10), ("720", 2000)])),
+        ("stok_mizan", _mizan([("150.01.001", 400)], sayfa="stok mizani")),
+    ]
+    for kaynak, dosya in denemeler:
+        r = _yukle(istemci, did, kaynak, dosya, onay=True, sorunlu_onay=True)
+        assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", (kaynak, r.text)
+    assert _stok(istemci, did) == onceki

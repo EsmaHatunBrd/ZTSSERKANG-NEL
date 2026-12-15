@@ -292,7 +292,7 @@ def test_stok_raporu_depo_toplami_ve_rapor_pb_agirlikli_ortalama(istemci, oturum
 
     r = _yolla(istemci, SD + "/uygula", icerik, ad="Stok Raporu Detay.xlsx", senaryo=sid, neden="Sezon başı stok")
     assert r.status_code == 200, r.text
-    assert r.json() == {"eklenen": 1, "guncellenen": 0, "ayni": 0}
+    assert {k: v for k, v in r.json().items() if k != "mutabakat"} == {"eklenen": 1, "guncellenen": 0, "ayni": 0}
     k = oturum.scalar(select(m.StokDevri))
     assert (k.adet, k.birim_maliyet, k.olusturan) == (D_(1490), D_("18.486667"), "esma")
     assert istemci.post(f"{API}/{SD}/son-yuklemeyi-geri-al?senaryo={sid}", headers=H).status_code == 200

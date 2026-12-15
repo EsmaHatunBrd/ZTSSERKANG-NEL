@@ -175,3 +175,68 @@ def test_okunmayan_sutunlar_fiyat_okuyucularinda_listelenir(istemci, oturum):  #
     assert r.json()["ozet"]["okunmayan_sutunlar"] == ["Fatura No"]
     r = _yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK, [["U-1", "A", 90]]), senaryo=sid)   # hepsi okunan dosyada not yok
     assert r.json()["ozet"]["okunmayan_sutunlar"] == []
+
+
+# ---------------------------------------------------------------- Plan 2g: denetim (2f) bulguları
+def test_uretim_ilk_satir_kodu_doluysa_birim_satiri_sayilmaz_gorunur(istemci, oturum):  # noqa: F811
+    """Başlığın altındaki ilk satırın sayıları boşsa 'birim satırı' diye geçilir; kodu doluysa gizli kutuya değil 'miktarı boş'a girer."""
+    sid = _senaryo(istemci)
+    mu = _mu(_yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK, [["U-9", "Dokuz", None], ["U-1", "A", 90]]), senaryo=sid))
+    assert mu["tutuyor"] is True and mu["dosyada"]["satir"] == 2 and mu["veri_disi_satir"] == 0
+    assert _atlanan(mu) == {"miktari_bos": (1, D_(0))}
+    mu = _mu(_yolla(istemci, UA + "/onizle", _kitap(URETIM_BASLIK, [[None, None, "(adet)"], ["U-1", "A", 90]]), senaryo=sid))
+    assert mu["tutuyor"] is True and mu["dosyada"]["satir"] == 1 and mu["veri_disi_satir"] == 1 and _atlanan(mu) == {}
+
+
+def test_satin_alma_yalniz_kart_farki_yazilacak_sayilmaz(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _malzeme(istemci, oturum, sid, "M-1", "5")
+    icerik = _kitap(["Malzeme", "Açıklama", "Para Birimi", "Fiyat"], [["M-1", "Yeni ad", "TL", 5]])
+    mu = _mu(_yolla(istemci, SA + "/onizle", icerik, senaryo=sid))
+    assert mu["tutuyor"] is True and _satir(mu) == (1, 0, 0) and _atlanan(mu) == {"kart_farki": (1, None)}
+    r = _yolla(istemci, SA + "/uygula", icerik, senaryo=sid, gecerlilik_basi="2026-10-01", neden="kart")
+    assert r.status_code == 200, r.text
+    assert r.json()["kart_guncellenen"] == 0 and r.json()["mutabakat"]["yazilacak"]["satir"] == 0
+    r = _yolla(istemci, SA + "/uygula", icerik, senaryo=sid, gecerlilik_basi="2026-10-01", neden="kart", kartlari_guncelle="true")
+    assert r.status_code == 200, r.text
+    assert r.json()["kart_guncellenen"] == 1 and r.json()["mutabakat"]["yazilacak"]["satir"] == 1 and r.json()["mutabakat"]["tutuyor"] is True
+
+
+def test_canias_alimlar_ayni_gun_farkli_para_tek_satir_yazilir(istemci, oturum):  # noqa: F811
+    sid = _senaryo(istemci)
+    _canias_malzeme(istemci, oturum, sid, "A-1", "5")
+    icerik = _alimlar([_alim("A-1", "02.06.2026", 10, 6, "TL"), _alim("A-1", "02.06.2026", 5, 1, "USD")])
+    mu = _mu(_yolla(istemci, FL, icerik, senaryo=sid, gecerlilik_basi="2026-10-01"))
+    assert mu["tutuyor"] is True and _satir(mu) == (2, 1, 1) and _atlanan(mu) == {"secilmedi": (1, None)}
+
+
+def test_fiyat_yukleme_sonucunda_mutabakat_doner(istemci, oturum):  # noqa: F811
+    sid = _fiyat_listesi_hazirla(istemci, oturum)
+    _urun(istemci, "S-1")
+    r = _yolla(istemci, FL + "/uygula", _kitap(["Malzeme", "Fiyat"], FIYAT_LISTESI), senaryo=sid, gecerlilik_basi="2026-10-01", neden="zam")
+    assert r.status_code == 200 and _satir(r.json()["mutabakat"]) == (8, 1, 1) and r.json()["mutabakat"]["tutuyor"] is True, r.text
+    r = _yolla(istemci, UA + "/uygula", _kitap(URETIM_BASLIK, [["U-1", "A", 90]]), senaryo=sid, neden="ilk")
+    assert r.status_code == 200 and D_(r.json()["mutabakat"]["yazilacak"]["toplam"]) == 90, r.text
+    r = _yolla(istemci, SD + "/uygula", _kitap(["Ürün Kodu", "Stok Adedi", "Birim Maliyet"], [["S-1", 10, 5]]), senaryo=sid, neden="devir")
+    assert r.status_code == 200 and _satir(r.json()["mutabakat"]) == (1, 1, 1), r.text
+
+
+def test_fiyat_yazan_her_uc_fark_varsa_reddeder(istemci, oturum, monkeypatch):  # noqa: F811
+    """Okuyucu hatası benzetimi: yazılan satırlar sayılmıyor. `mb.denetle` çağrısı olan her yazan uç 422 dönmeli ve bir şey yazmamalı."""
+    sid = _senaryo(istemci)
+    _urun(istemci, "S-1")
+    _urunler(istemci, URUN_A, URUN_B)
+    _canias_malzeme(istemci, oturum, sid, "A-1", "5")
+    monkeypatch.setattr(mb.Mutabakat, "yaz", lambda self, deger=None, satir=1: None)
+    denemeler = [
+        (SA + "/uygula", _kitap(["Malzeme", "Açıklama", "Para Birimi", "Fiyat"], [["Y-1", "Tuz", "TL", 4]]), "d.xl" + "sx",
+         {"gecerlilik_basi": "2026-10-01", "neden": "x"}),
+        (SD + "/uygula", _kitap(["Ürün Kodu", "Stok Adedi", "Birim Maliyet"], [["S-1", 10, 5]]), "d.xl" + "sx", {"neden": "x"}),
+        (SD + "/uygula", _stoklar([_stok(URUN_A, "D01", 1000, 17.73)]), "Stok Raporu Detay.xl" + "sx", {"neden": "x"}),
+        (FL + "/uygula", _alimlar([_alim("A-1", "02.06.2026", 10, 6, "TL")]), "d.xl" + "sx", {"gecerlilik_basi": "2026-10-01", "neden": "x"}),
+    ]
+    for yol, icerik, ad, alan in denemeler:
+        r = _yolla(istemci, yol, icerik, ad=ad, senaryo=sid, **alan)
+        assert r.status_code == 422 and r.json()["kod"] == "mutabakat_farki", (yol, ad, r.text)
+    assert oturum.scalar(select(m.Malzeme).where(m.Malzeme.kod == "Y-1")) is None   # kart açılmadı
+    assert _gecerli(oturum, sid, "A-1") == D_(5)                                      # fiyat yazılmadı

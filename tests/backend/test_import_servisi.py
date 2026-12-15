@@ -92,8 +92,9 @@ def test_fiyat_listesi_gecerlilik_tarihinde_karsilastirir(oturum, tmp_path):
     # 16.11.2026: fiyatlar elle (fiyat_ekle varsayılanı); üzerine yazma yolu sınanır
     assert [d["kod"] for d in ims.fiyat_listesi_onizle(oturum, sen.id, dosya, date(2026, 8, 15), True)["degisen"]] == ["A1"]
     assert ims.fiyat_listesi_onizle(oturum, sen.id, dosya, date(2026, 10, 1))["ayni"] == 1
-    assert ims.fiyat_listesi_uygula(oturum, sen.id, dosya, date(2026, 10, 1), "x") == {"yazilan": 0, "kodlar": [], "korunan_elle": 0}
-    assert ims.fiyat_listesi_uygula(oturum, sen.id, dosya, date(2026, 8, 15), "x", elle_ustune_yaz=True) == \
+    sade = lambda d: {k: v for k, v in d.items() if k != "mutabakat"}   # yanıttaki mutabakat ayrı testte (test_mutabakat_fiyat)
+    assert sade(ims.fiyat_listesi_uygula(oturum, sen.id, dosya, date(2026, 10, 1), "x")) == {"yazilan": 0, "kodlar": [], "korunan_elle": 0}
+    assert sade(ims.fiyat_listesi_uygula(oturum, sen.id, dosya, date(2026, 8, 15), "x", elle_ustune_yaz=True)) == \
         {"yazilan": 1, "kodlar": ["A1"], "korunan_elle": 0}
 
 

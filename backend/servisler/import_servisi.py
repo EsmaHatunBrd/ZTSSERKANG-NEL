@@ -564,7 +564,7 @@ def fiyat_listesi_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
     if rapor is not None:
         # Canias "Alımlar Detay": malzeme başına son alış fiyatı, malzemenin kendi para biriminde (kural: canias_rapor_okuyucu).
         okunan = cr.alimlar_oku(rapor)
-        son = {kod: {"fiyat": x["fiyat"], "revize": None, "para": x["para"], "satir": x["satir"], "satir_sayisi": x["satir_sayisi"],
+        son = {kod: {"fiyat": x["fiyat"], "revize": None, "para": x["para"], "satir": x["satir"], "satir_sayisi": x["mut_satir"],
                      "neden_ek": f"Canias Alımlar Detay, son alış {x['belge_tarihi'].strftime('%d.%m.%Y')}"}
                for kod, x in okunan["fiyatlar"].items()}
         uyarilar += okunan["notlar"] + okunan["uyarilar"]
@@ -671,4 +671,5 @@ def fiyat_listesi_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlil
         yedek_guncelle(y, fiyat_idleri=list(s.scalars(select(m.MalzemeFiyati.id).where(m.MalzemeFiyati.id > once,
                                                                                        m.MalzemeFiyati.senaryo_id == senaryo_id))))
     s.flush()
-    return {"yazilan": len(kodlar), "kodlar": kodlar, "korunan_elle": 0 if elle_ustune_yaz else len(on["elle"])}
+    return {"yazilan": len(kodlar), "kodlar": kodlar, "korunan_elle": 0 if elle_ustune_yaz else len(on["elle"]),
+            "mutabakat": on["_mutabakat"].sozluk()}

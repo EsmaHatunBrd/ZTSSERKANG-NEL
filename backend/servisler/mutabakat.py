@@ -29,6 +29,7 @@ NEDENLER = {
     "elle_korunan": "elle girilmiş fiyat korundu",
     "zaten_kayitli": "zaten kayıtlı",
     "degismedi": "değişiklik yok (mevcutla aynı)",
+    "kart_farki": "yalnız kart bilgisi farklı ('kartları güncelle' seçilirse yazılır)",
     "hatali": "hatalı (düzeltilmeli)",
     "fiyati_bos": "fiyatı boş",
     "sifir_kartsiz": "stoku 0 ve dönemde kalemi yok",
@@ -105,6 +106,8 @@ class Mutabakat:
                 "atlanan": [{"neden": n, "etiket": NEDENLER[n], "satir": self.atlanan[n][0], "toplam": t(self.atlanan[n][1])}
                             for n in NEDENLER if n in self.atlanan and n != "aciklama"],
                 "fark": {"satir": self.fark_satir, "toplam": t(self.fark_toplam)},
+                # "dosyada" rakamına katılmayan ve listede görünmeyen satırlar (başlık tekrarı, birim satırı, ürün başlığı): ekranda sayıyla
+                "veri_disi_satir": self.atlanan["aciklama"][0] if "aciklama" in self.atlanan else 0,
                 "tutuyor": self.tutuyor}
 
 

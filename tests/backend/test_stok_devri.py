@@ -271,7 +271,7 @@ def test_onizle_uygula(istemci, oturum):
     assert durum["T3"]["durum"] == "ayni"
     r = istemci.post(f"{A}/aktarim/stok-devri/uygula", data={"senaryo": str(sid), "neden": "sayım"}, files=_dosya(satirlar))
     assert r.status_code == 200, r.text
-    assert r.json() == {"eklenen": 1, "guncellenen": 1, "ayni": 1}
+    assert {k: v for k, v in r.json().items() if k != "mutabakat"} == {"eklenen": 1, "guncellenen": 1, "ayni": 1}
     t = istemci.get(f"{A}/urunler/TEST/stok-devri?senaryo={sid}").json()
     assert D_(t["guncel_stok_maliyeti"]) == 42 and t["stok_etkisi"] is True
     assert len(istemci.get(f"{A}/degisiklikler?tablo=stok_devri").json()["kayitlar"]) == 4   # 2 elle + 1 ekle + 1 güncelle

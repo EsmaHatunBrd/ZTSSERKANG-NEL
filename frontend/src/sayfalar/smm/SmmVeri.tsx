@@ -9,6 +9,7 @@ import { satirKaybi, useSatirKaybiOnayi } from "@/bilesenler/SatirKaybiOnayi";
 import { SayfaBasligi } from "@/bilesenler/SayfaBasligi";
 import { sorunluSatirOnayi, useSorunluSatirOnayi } from "@/bilesenler/SorunluSatirOnayi";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
+import { MutabakatSatiri } from "@/bilesenler/MutabakatSatiri";
 import { YuklemeOzetiKutusu, type YuklemeOzetiT } from "@/bilesenler/YuklemeOzetiKutusu";
 import { Button } from "@/bilesenler/ui/button";
 import { Input } from "@/bilesenler/ui/input";
@@ -179,7 +180,12 @@ function KaynakSatiri({ k, donemId, kilitli }: { k: Kaynak; donemId: number; kil
           <p role="status" className="mb-2 text-sm">
             Yüklendi; <b>{sonuc.sorunlu.length} sorunlu satır yazılmadı.</b> Dosyayı düzeltip yeniden yükleyebilirsiniz.
           </p>
-          <YuklemeOzetiKutusu ozet={sonuc} baslik={`${k.ad} — yazılmayan satırlar`} />
+          <YuklemeOzetiKutusu ozet={sonuc} baslik={`${k.ad} — yazılmayan satırlar`} yuklendi />
+        </div>
+      )}
+      {sonuc && sonuc.sorunlu.length === 0 && sonuc.mutabakat && (
+        <div className="w-full pl-8">
+          <MutabakatSatiri mutabakat={sonuc.mutabakat} okunmayan={sonuc.okunmayan_sutunlar ?? []} yuklendi />
         </div>
       )}
       {!kilitli && (

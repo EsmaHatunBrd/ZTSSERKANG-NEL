@@ -104,7 +104,7 @@ def test_uretim_onizle_uygula_tek_sayfa_ve_tam_kitap(istemci, oturum):
     assert _kap(oturum, sid) == {}   # önizleme yazmaz
     r = _post(c, "uretim-adetleri/uygula", _uretim([U1, U2]), sid, neden="ilk yükleme")
     assert r.status_code == 200, r.text
-    assert r.json() == {"eklenen": 2, "guncellenen": 0, "uyarilar": []}
+    assert {k: v for k, v in r.json().items() if k != "mutabakat"} == {"eklenen": 2, "guncellenen": 0, "uyarilar": []}
     k = _kap(oturum, sid)
     assert k["T-1"].hedef_uretim == D_(90) and k["T-1"].olusturan == "esma"
     kayit = _kayitlar(oturum, "uretim_kapasitesi")
@@ -125,7 +125,7 @@ def test_uretim_degisen_ayni_ve_tekrar(istemci, oturum):
     assert g["degisen"] == [{"urun_kodu": "T-1", "alan": "hedef_uretim", "eski": "90", "yeni": "95"}]
     assert g["ayni"] == 1 and len(g["uyarilar"]) == 1 and "T-2" in g["uyarilar"][0]
     r = _post(c, "uretim-adetleri/uygula", _uretim([U1b, U2]), sid, neden="revizyon")
-    assert r.json() == {"eklenen": 0, "guncellenen": 1, "uyarilar": []}
+    assert {k: v for k, v in r.json().items() if k != "mutabakat"} == {"eklenen": 0, "guncellenen": 1, "uyarilar": []}
     assert _kap(oturum, sid)["T-1"].hedef_uretim == D_(95)
     son = _kayitlar(oturum, "uretim_kapasitesi")[-1]
     assert son.islem == "guncelle" and son.eski["hedef_uretim"] == "90" and son.yeni["_neden"] == "revizyon"

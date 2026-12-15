@@ -107,8 +107,10 @@ def _tblresult_oku(wb) -> tuple[list[dict], eo.Ozet]:
         mut.ham(ham_m(r))
     for satir_no, r in o.satirlar:
         kod, mal = eo.kod_metni(o.hucre(r, "kod")), eo.kod_metni(o.hucre(r, "mal"))
-        if not kod or not mal:   # ürün başlık satırı (miktarı yok / 0). Kodu boş ama miktarı dolu satır rakamla görünür (doğrulanmalı).
-            mut.atla("kodu_bos" if ham_m(r) else "aciklama", ham_m(r))
+        if not kod or not mal:   # ürün başlık satırı (miktarı boş / 0). Kodu boş ama miktarı dolu satır rakamla görünür (doğrulanmalı).
+            # Miktar hücresi dolu ama sayıya çevrilemiyorsa ("1,5 kg", "abc") satır başlık sayılmaz: o da "kodu boş" kutusunda görünür.
+            okunamayan_miktar = sayi_cevir(o.hucre(r, "miktar"), "")[1] is not None
+            mut.atla("kodu_bos" if ham_m(r) or okunamayan_miktar else "aciklama", ham_m(r))
             continue
         ozet.okunan += 1
         sayilar, hatali = {}, False

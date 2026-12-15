@@ -178,8 +178,11 @@ def uretim_oku(wb) -> dict:
         mut.ham(ham_h(r))
         sayilar = [hucre(r, a) for a in sayisal]
         if no == e.satir + 1 and all(v is None or (isinstance(v, str) and (v.strip().startswith("(") or not v.strip())) for v in sayilar):
-            mut.atla("aciklama", ham_h(r))
-            continue   # birim satırı
+            # birim satırı. Kodu dolu satır birim satırı olamaz: yine yazılmaz (davranış değişmedi) ama gizli kutuya değil,
+            # ekranda görünen "miktarı boş" kutusuna girer.
+            kodlu = hucre(r, "urun_kodu") is not None and str(hucre(r, "urun_kodu")).strip()
+            mut.atla("miktari_bos" if kodlu else "aciklama", ham_h(r))
+            continue
         kod = hucre(r, "urun_kodu")
         if kod is None or not str(kod).strip():
             mut.atla("kodu_bos", ham_h(r))
@@ -275,7 +278,8 @@ def uretim_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, neden: str, kul
         kapasite_servisi.kaydet(s, senaryo_id, r["urun_kodu"], {a: r[a] for a in kapasite_servisi.SAYISAL_ALANLAR}, neden,
                                 r["urun_ad"] or None, kullanici)
     guncellenen = len(on["_yazilacak"]) - len(yeni_kodlar)
-    return {"eklenen": len(yeni_kodlar), "guncellenen": guncellenen, "uyarilar": on["uyarilar"]}
+    return {"eklenen": len(yeni_kodlar), "guncellenen": guncellenen, "uyarilar": on["uyarilar"],
+            "mutabakat": on["_mutabakat"].sozluk()}
 
 
 # ---------------------------------------------------------------- 2. Satın alma BF
@@ -301,7 +305,8 @@ def _satin_alma_oku(dosya_yolu: Path):
     return malzemeler, hatali, revize, okunan
 
 
-def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_basi: date | None = None) -> dict:
+def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_basi: date | None = None,
+                      kartlari_guncelle: bool = False) -> dict:
     """fiyat_yeni/fiyat_degisen geçerli olacak fiyatla (revize varsa I, yoksa F) kıyaslar; `revize` listesi bilgi amaçlıdır (tekrar yüklemede de görünür)."""
     from .import_servisi import _yuzde, buyuk_degisim, fiyat_esikleri
     from .yukleme_guvenligi import ozet
@@ -323,25 +328,28 @@ def satin_alma_onizle(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
     for kod, mz in malzemeler.items():
         kart = kartlar.get(kod)
         degisti = False
+        yalniz_kart = False   # tek fark kart bilgisi: yalnız `kartlari_guncelle` açıkken yazılır
         if kart is None:
             out["yeni_malzeme"].append({"kod": kod, "ad": mz.ad, "tip": mz.tip, "birim": mz.birim, "para_birimi": mz.para_birimi, "zs": mz.zs})
             degisti = True
         else:
             alanlar = [a for a in MALZEME_KART_ALANLARI if getattr(kart, a) != getattr(mz, a)]
             if alanlar:
-                out["kart_farki"].append({"kod": kod, "alanlar": alanlar}); degisti = True
+                out["kart_farki"].append({"kod": kod, "alanlar": alanlar}); degisti = True; yalniz_kart = True
         etkin = revize.get(kod, mz.fiyat)
         if etkin and etkin != SIFIR:
             mevcut = gecerli.get(kod) if kart is not None else None
             para = mz.para_birimi or (kart.para_birimi if kart is not None else None)
             if mevcut is None or mevcut.fiyat == SIFIR:
-                out["fiyat_yeni"].append({"kod": kod, "yeni": str(etkin), "para": para}); degisti = True
+                out["fiyat_yeni"].append({"kod": kod, "yeni": str(etkin), "para": para}); degisti = True; yalniz_kart = False
             elif mevcut.fiyat != etkin or (para and mevcut.para_birimi != para):
                 out["fiyat_degisen"].append({"kod": kod, "eski": str(mevcut.fiyat), "yeni": str(etkin), "para": para,
-                                             "eski_para": mevcut.para_birimi}); degisti = True
+                                             "eski_para": mevcut.para_birimi}); degisti = True; yalniz_kart = False
         if not degisti:
             out["ayni"] += 1
             mut.atla("degismedi")
+        elif yalniz_kart and not kartlari_guncelle:
+            mut.atla("kart_farki")
         else:
             mut.yaz()
     mut.kalem = mut.yaz_satir
@@ -372,7 +380,7 @@ def satin_alma_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
     siler, açılan kartları kaldırır, güncellenen kartları eski haline döndürür."""
     from .yukleme_guvenligi import malzeme_karti, yedek_guncelle
     neden = _neden_kontrol(neden)
-    on = satin_alma_onizle(s, senaryo_id, dosya_yolu, gecerlilik_basi)
+    on = satin_alma_onizle(s, senaryo_id, dosya_yolu, gecerlilik_basi, kartlari_guncelle)
     from . import mutabakat as mb
     mb.denetle(on["_mutabakat"])   # açıklanamayan fark varsa 422 `mutabakat_farki`; onayla geçilemez
     if on["hatali"]:
@@ -406,7 +414,8 @@ def satin_alma_uygula(s: Session, senaryo_id: int, dosya_yolu: Path, gecerlilik_
                                                                                        m.MalzemeFiyati.senaryo_id == senaryo_id))))
         s.flush()
     return {"malzeme_eklenen": len(on["yeni_malzeme"]), "kart_guncellenen": len(on["kart_farki"]) if kartlari_guncelle else 0,
-            "fiyat_yazilan": len(yazilan), "kodlar": yazilan, "ayni": on["ayni"], "revize_yazilan": revize_yazilan}
+            "fiyat_yazilan": len(yazilan), "kodlar": yazilan, "ayni": on["ayni"], "revize_yazilan": revize_yazilan,
+            "mutabakat": on["_mutabakat"].sozluk()}
 
 
 # ---------------------------------------------------------------- 3. Gider dağıtım

@@ -13,6 +13,7 @@ import { bugunIso, goster as tarihGoster } from "@/yardimcilar/tarih";
 import { hataMetniVarsa } from "@/api/istemci";
 import { SablonIndir, YuklemeYardimi } from "@/bilesenler/SablonIndir";
 import { SonYuklemeSeridi } from "@/bilesenler/SonYuklemeSeridi";
+import { mutabakatCumlesi } from "@/bilesenler/MutabakatSatiri";
 import { YuklemeOzetiKutusu } from "@/bilesenler/YuklemeOzetiKutusu";
 import { useYazmaKilidi } from "@/bilesenler/DuzenlemeKilidi";
 
@@ -61,7 +62,8 @@ export function FiyatListesiYukle({ senaryo, onKapat, onBasari }: Props) {
       {
         onSuccess: (s) => {
           const korunan = s.korunan_elle ? ` Elle girilmiş ${s.korunan_elle} fiyat korundu.` : "";
-          onBasari(`${s.yazilan} fiyat yazıldı.${korunan}`);
+          const sayim = s.mutabakat ? ` ${mutabakatCumlesi(s.mutabakat)}` : "";
+          onBasari(`${s.yazilan} fiyat yazıldı.${korunan}${sayim}`);
           onKapat();
         },
       },
