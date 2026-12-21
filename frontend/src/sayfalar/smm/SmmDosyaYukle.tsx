@@ -91,6 +91,29 @@ function ekranYolu(ekran: string | null | undefined, donemId: number | null): st
   return ekran === "smm_veri" && donemId !== null ? `${yol}?donem=${donemId}` : yol;
 }
 
+/**
+ * Yüklenen verinin sonradan GÖRÜLDÜĞÜ ekran (kontrol için). Backend `ekran_adi` Fiyat Çalışması türlerinde yükleme ekranını
+ * (Veri Aktar › …) söyler; kullanıcı verinin nerede duracağını ve nereden kontrol edeceğini oradan çıkaramaz.
+ */
+const SONUC_EKRANI: Record<string, { ad: string; yol: string }> = {
+  satin_alma: { ad: "Fiyat Çalışması › Malzeme Fiyatları", yol: "/fiyatlar" },
+  fiyat_listesi: { ad: "Fiyat Çalışması › Malzeme Fiyatları", yol: "/fiyatlar" },
+  uretim_adetleri: { ad: "Fiyat Çalışması › Üretim Adetleri", yol: "/uretim-adetleri" },
+  gider_dagitim: { ad: "Fiyat Çalışması › Gider Dağıtım", yol: "/gider" },
+  stokta_kalan: { ad: "Fiyat Çalışması › Genel Bakış", yol: "/genel-bakis" },
+  satis_gecmisi: { ad: "Fiyat Çalışması › Satış Geçmişi", yol: "/satis-gecmisi" },
+  liste_fiyatlari: { ad: "Fiyat Çalışması › Liste çalışması", yol: "/liste-calismasi" },
+  smm_recete: { ad: "Maliyet Muhasebesi › Reçeteler", yol: "/smm/receteler" },
+};
+
+function sonucEkrani(t: TanimaSonucu, donemId: number | null): { ad: string; yol: string } | null {
+  const tip = t.yukleme?.tip;
+  if (!tip) return null;
+  if (tip === "smm_kaynak")
+    return { ad: t.ekran_adi ?? "Maliyet Muhasebesi › Veri Girişi", yol: donemId !== null ? `/smm/veri?donem=${donemId}` : "/smm/veri" };
+  return SONUC_EKRANI[tip] ?? null;
+}
+
 const gerekir = (t: TanimaSonucu, ne: string) => Boolean(t.yukleme) && t.gereken.includes(ne);
 
 /**
@@ -608,6 +631,9 @@ export default function SmmDosyaYukle() {
               const engel = o?.fiyat?.engelleyen ?? 0;
               const bekliyor = Boolean(t.yukleme) && !yuklendi(s.id);
               const yol = ekranYolu(t.ekran, donemId);
+              const gorunur = sonucEkrani(t, donemId);
+              const hedefAdi = gorunur?.ad ?? t.ekran_adi;
+              const hedefYolu = gorunur?.yol ?? yol;
               return (
                 <li key={s.id} aria-label={s.dosya.name} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
@@ -634,19 +660,19 @@ export default function SmmDosyaYukle() {
                         <dd>{t.ad ?? "—"}</dd>
                       </div>
                       <div className="flex flex-col">
-                        <dt className="text-xs text-muted-foreground">Nereye gidecek</dt>
+                        <dt className="text-xs text-muted-foreground">{gorunur ? "Veri nereye yazılacak" : "Nereye gidecek"}</dt>
                         <dd>
-                          {t.ekran_adi ?? "—"}
+                          {hedefAdi ?? "—"}
                           {donemGerekir(s) && secili && <span className="text-muted-foreground"> · {secili.ad}</span>}
                           {calismaGerekir(s) && calismaAdi && <span className="text-muted-foreground"> · {calismaAdi}</span>}
-                          {yol && (
+                          {hedefYolu && (
                             <>
                               {" · "}
                               <Link
-                                to={yol}
+                                to={hedefYolu}
                                 target="_blank"
                                 rel="noreferrer"
-                                aria-label={`Ekranı aç: ${t.ekran_adi ?? t.ad ?? ""}`}
+                                aria-label={`Ekranı aç: ${hedefAdi ?? t.ad ?? ""}`}
                                 className={BAGLANTI}
                               >
                                 Ekranı aç
@@ -709,6 +735,13 @@ export default function SmmDosyaYukle() {
                         {smmYazabilir ? "." : ` (${ESLEME_YETKI_METNI.toLocaleLowerCase("tr")}).`}
                       </span>
                     </div>
+                  )}
+
+                  {gorunur && !sonuc && (
+                    <p className="text-sm text-muted-foreground">
+                      Yükleyince bu dosyadaki veri <b className="text-foreground">{gorunur.ad}</b> ekranında görünür. Yüklemeden önce ve
+                      sonra o ekranı açıp karşılaştırabilirsiniz.
+                    </p>
                   )}
 
                   {t.taninan && !t.yukleme && (
@@ -919,6 +952,14 @@ export default function SmmDosyaYukle() {
                           Yanlış yüklediyseniz ilgili ekrandaki "Geri al" ile geri alabilirsiniz.
                         </span>
                       </p>
+                      {gorunur && (
+                        <p>
+                          Sonucu görmek için:{" "}
+                          <Link to={gorunur.yol} target="_blank" rel="noreferrer" className={BAGLANTI}>
+                            {gorunur.ad} ekranını aç
+                          </Link>
+                        </p>
+                      )}
                       {sonuc.ozet?.mutabakat && <MutabakatSatiri mutabakat={sonuc.ozet.mutabakat} yuklendi />}
                       {sonuc.ozet && (sonuc.ozet.sorunlu.length > 0 || sonuc.ozet.uyarilar.length > 0) && (
                         <YuklemeOzetiKutusu ozet={{ ...sonuc.ozet, mutabakat: null }} baslik={`${s.dosya.name} — yazılmayan satırlar`} />

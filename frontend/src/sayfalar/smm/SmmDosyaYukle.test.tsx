@@ -547,7 +547,9 @@ describe("Dosya Yükle — Fiyat Çalışması dosyaları", () => {
     kurSayfa(<SmmDosyaYukle />);
     await birak("Gider.xlsx");
     const a = await satir("Gider.xlsx");
-    expect(a).toHaveTextContent("Fiyat Çalışması › Veri Aktar › Gider dağıtım");
+    expect(a).toHaveTextContent("Veri nereye yazılacak");
+    expect(a).toHaveTextContent("Yükleyince bu dosyadaki veri Fiyat Çalışması › Gider Dağıtım ekranında görünür");
+    expect(within(a).getByRole("link", { name: /Ekranı aç/ })).toHaveAttribute("href", "/gider");
     expect(a).not.toHaveTextContent("buradan yüklenmez");
     await userEvent.type(await screen.findByLabelText("Değişiklik nedeni"), "Bütçe giderleri");
     await within(a).findByText("Hazır");
@@ -617,7 +619,8 @@ describe("Dosya Yükle — Fiyat Çalışması dosyaları", () => {
     const c = await satir("Satis.xlsx");
     expect(within(a).getByText("Seçim gerekiyor")).toBeInTheDocument();
     expect(within(b).getByText("Seçim gerekiyor")).toBeInTheDocument();
-    expect(a).toHaveTextContent("Fiyat Çalışması › Veri Aktar › Satın alma fiyat listesi · 2026-2027 · Varsayılan");
+    expect(a).toHaveTextContent("Fiyat Çalışması › Malzeme Fiyatları · 2026-2027 · Varsayılan");
+    expect(within(a).getByRole("link", { name: /Ekranı aç/ })).toHaveAttribute("href", "/fiyatlar");
     expect(within(a).getByLabelText("Geçerlilik tarihi — SALMA.xlsx")).toHaveValue(bugunIso()); // Veri Aktar'daki varsayılan: bugün
     expect(within(b).queryByLabelText(/Geçerlilik tarihi/)).not.toBeInTheDocument();
     expect(within(c).queryByLabelText(/Değişiklik nedeni/)).not.toBeInTheDocument();
