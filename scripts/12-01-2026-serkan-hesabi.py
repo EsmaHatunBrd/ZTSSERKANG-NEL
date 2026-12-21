@@ -1,5 +1,5 @@
-"""serkan.gunel (Genel Direktör) hesabını açar; varsa şifresini sıfırlar ve kilidini kaldırır. Geçici şifre: Serkan2026
-(ilk girişte kendi şifresini belirlemesi istenir). Veritabanı yoksa tabloları oluşturur. Kullanıcı / oturum dışındaki kayıtlara dokunmaz.
+"""serkan.gunel (Genel Direktör) hesabını açar; varsa şifresini sıfırlar ve kilidini kaldırır. Şifre: Serkan2026
+(ilk girişte şifre değiştirme ZORUNLU DEĞİL; şifre uygulamada sağ üstteki hesap düğmesinden istenince değiştirilir). Veritabanı yoksa tabloları oluşturur. Kullanıcı / oturum dışındaki kayıtlara dokunmaz.
 
 Kullanım: .venv/Scripts/python scripts/12-01-2026-serkan-hesabi.py [--db veri/fiyat.db]
 """
@@ -44,15 +44,16 @@ def main() -> None:
     with oturum_fabrikasi(engine)() as s:
         k = s.scalar(select(m.Kullanici).where(m.Kullanici.kullanici_adi == KULLANICI))
         if k is None:
-            ks.kullanici_olustur(s, KULLANICI, AD, ks.YONETICI_ROL, SIFRE, olusturan="kurulum")
+            ks.kullanici_olustur(s, KULLANICI, AD, ks.YONETICI_ROL, SIFRE, olusturan="kurulum", sifre_degismeli=False)
             islem = "açıldı"
         else:
             ks.sifre_sifirla(s, k.id, SIFRE, yapan="kurulum")
             k.aktif, k.rol = True, ks.YONETICI_ROL
+            k.sifre_degismeli = False   # ilk girişte zorunlu şifre değişimi istenmez
             islem = "şifresi sıfırlandı"
         s.commit()
     print(f"Hesap {islem}.\n  veritabanı   : {url}\n  kullanıcı adı: {KULLANICI}\n  şifre        : {SIFRE}\n"
-          "İlk girişte yeni şifre belirlemeniz istenecek.")
+          "Bu şifreyle doğrudan girilir; şifre uygulamada hesap düğmesinden (sağ üst) değiştirilebilir.")
 
 
 if __name__ == "__main__":
