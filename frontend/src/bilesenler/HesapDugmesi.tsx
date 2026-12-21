@@ -4,14 +4,16 @@ import { useCikis } from "@/api/sorgular/kimlik";
 import { Button } from "@/bilesenler/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/bilesenler/ui/dialog";
 import { SifreFormu, useOturum } from "./GirisKapisi";
+import { GuncellemeBolumu } from "./GuncellemeBolumu";
 import { KullaniciAyari } from "./KullaniciAyari";
 
 /**
- * Sağ üstte oturumdaki kullanıcı: ad + rol; tıklayınca Hesabım (şifre değiştir, çıkış). Yanında tek tıkla çıkış.
+ * Sağ üstte oturumdaki kullanıcı: ad + rol; tıklayınca Hesabım (şifre değiştir, çıkış; Genel Direktör'e ayrıca uygulama sürümü ve
+ * güncelleme). Yanında tek tıkla çıkış.
  * Giriş zorunlu olmayan kurulumda eski ad seçimi (KullaniciAyari) gösterilir.
  */
 export function HesapDugmesi() {
-  const { girisZorunlu, kullanici } = useOturum();
+  const { girisZorunlu, kullanici, rol } = useOturum();
   const cikis = useCikis();
   const [acik, setAcik] = useState(false);
   const [sifreKaydedildi, setSifreKaydedildi] = useState(false);
@@ -60,6 +62,7 @@ export function HesapDugmesi() {
           <Button type="button" variant="outline" onClick={() => cikis.mutate()} disabled={cikis.isPending}>
             <LogOut aria-hidden /> Çıkış yap
           </Button>
+          {rol === "genel_direktor" && <GuncellemeBolumu />}
         </DialogContent>
       </Dialog>
     </div>

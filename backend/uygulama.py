@@ -18,6 +18,7 @@ from .api import onay_ciktisi
 from .api import sablonlar
 from .api import musavir_excel
 from .api import toplu_yukleme
+from .api import sistem
 from .api.bagimliliklar import kayitli_eslemeleri_bagla, kimlik_denetle
 
 
@@ -74,6 +75,7 @@ def uygulama_olustur(oturum_bagimliligi=None, giris_zorunlu: bool | None = None)
     app.include_router(sablonlar.router, prefix="/api/v1", dependencies=ortak)
     app.include_router(musavir_excel.router, prefix="/api/v1", dependencies=ortak)
     app.include_router(toplu_yukleme.router, prefix="/api/v1", dependencies=ortak)
+    app.include_router(sistem.router, prefix="/api/v1", dependencies=ortak)
     if oturum_bagimliligi is not None:
         app.dependency_overrides[oturum_ver] = oturum_bagimliligi
 

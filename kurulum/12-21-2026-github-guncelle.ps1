@@ -17,12 +17,16 @@
 .PARAMETER AyarDosyasi
   Ayar dosyası yolu. Verilmezse kurulum\ayarlar.env.
 
+.PARAMETER GunlukDosyasi
+  Verilirse ekrana yazılan her şey bu dosyaya da kaydedilir (uygulama içindeki Güncelle düğmesi verir).
+
 .NOTES
   İnternet gerekir. Çıkış kodları: 0 başarılı (ya da zaten güncel), 1 hata.
 #>
 param(
     [string]$Dal = 'main',
-    [string]$AyarDosyasi = ''
+    [string]$AyarDosyasi = '',
+    [string]$GunlukDosyasi = ''
 )
 
 . (Join-Path $PSScriptRoot '11-12-2026-ortak.ps1')
@@ -40,6 +44,10 @@ function Git-Calistir([string[]]$Argumanlar) {
         $ErrorActionPreference = $eski
     }
     return @{ Kod = $kod; Cikti = $cikti }
+}
+
+if ($GunlukDosyasi -ne '') {
+    try { Start-Transcript -LiteralPath (Join-Path $ProjeKoku $GunlukDosyasi) -Force | Out-Null } catch { Yaz-Uyari "Günlük dosyası açılamadı: $($_.Exception.Message)" }
 }
 
 try {
